@@ -135,6 +135,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comment saying why they have no effect. `--memory-seed` has no effect while deterministic consolidation is
   on. Frozen guard: every case unchanged (its irrigation arms run 2 years, too short to show the new order).
 
+### Fixed
+
+- Run records for a cloud-provider model (`openai:`, `azure:`, `anthropic:`, `claude:`, `gemini:`) now
+  list what the provider request carries. Before, `llm_params_resolved`, `model_roles` decoding options and
+  the `llm_calls.jsonl` options copied the agent type's `llm_params`, so a run sending only the model, the
+  prompt and temperature to OpenAI recorded top_p, top_k, num_ctx and num_predict as sent. Each provider
+  now reports its request settings (`request_params`); the manifest entry lists them under the provider's
+  own names and adds `not_sent` for the decoding settings the request did not carry. `done_reason` in
+  `llm_calls.jsonl` now holds the provider's finish reason for cloud calls (it was always null). What is
+  sent to a provider is unchanged, and local Ollama and mock runs record exactly what they did before.
+
 ## [0.7.0] - 2026-11-26
 
 ### Added

@@ -1321,13 +1321,13 @@ def create_llm_invoke(model: str, verbose: bool = False, overrides: Optional[Dic
             "model": model_name
         }
 
-        # Apply overrides if present (e.g. temperature). Note for anything
-        # reading llm_params_resolved in the manifest: this is the RAW
+        # Apply overrides if present (e.g. temperature). This is the RAW
         # overrides dict, never merged with LLM_CONFIG/resolve_ollama_params
         # (those are Ollama-request concepts; num_ctx/num_predict/etc. from
-        # LLM_CONFIG are never applied here). See ExperimentRunner.get_llm_invoke,
-        # which records this same raw dict for a cloud-provider agent type,
-        # for exactly this reason.
+        # LLM_CONFIG are never applied here). The provider sends only the
+        # settings its own request builder uses, so the run records do not
+        # copy this dict: ExperimentRunner.get_llm_invoke records the
+        # returned invoke's `request_params` (cloud_request_record).
         if overrides:
             config.update(overrides)
 
@@ -1533,7 +1533,8 @@ def create_provider_invoke(config: Dict[str, Any], verbose: bool = False) -> LLM
     """
     from providers.factory import create_provider
     provider = create_provider(config)
-    
+    request_params = _provider_request_params(provider)
+
     def invoke(prompt: str) -> Tuple[str, LLMStats]:
         if verbose:
             _LOGGER.debug(f"\n [LLM:Input] {provider.provider_name}:{provider.config.model} Prompt begins: {repr(prompt[:100])}...")
@@ -1570,6 +1571,17 @@ def create_provider_invoke(config: Dict[str, Any], verbose: bool = False) -> LLM
                     provider.provider_name,
                 )
                 prompt_tokens = response_tokens = 0
+            # Why the reply ended, as the provider names it (OpenAI and Gemini
+            # `finish_reason`, Anthropic `stop_reason`), for llm_calls.jsonl's
+            # done_reason. Guarded like `usage` above, for the same reason.
+            try:
+                metadata = getattr(response, "metadata", None) or {}
+                reason = metadata.get("finish_reason")
+                if reason is None:
+                    reason = metadata.get("stop_reason")
+                done_reason = reason if isinstance(reason, str) else None
+            except (AttributeError, TypeError):
+                done_reason = None
             stats = LLMStats(
                 retries=0,
                 success=True,
@@ -1579,6 +1591,7 @@ def create_provider_invoke(config: Dict[str, Any], verbose: bool = False) -> LLM
                 calls=1,
                 prompt_tokens_total=prompt_tokens,
                 response_tokens_total=response_tokens,
+                done_reason=done_reason,
             )
 
             if verbose:
@@ -1597,7 +1610,58 @@ def create_provider_invoke(config: Dict[str, Any], verbose: bool = False) -> LLM
             # (auth failure, malformed request, SDK bug) is not retried.
             return "", LLMStats(retries=0, success=False, latency_ms=_elapsed_ms(t0))
 
+    # What each request carries besides the prompt (the same for every call: invoke
+    # passes no per-call settings). ExperimentRunner.get_llm_invoke records it.
+    invoke.request_params = request_params
     return invoke
+
+
+def _provider_request_params(provider: Any) -> Optional[Dict[str, Any]]:
+    """``provider.request_params()``, or None when the provider does not say."""
+    getter = getattr(provider, "request_params", None)
+    if not callable(getter):
+        return None
+    try:
+        params = getter()
+    except Exception as exc:  # noqa: BLE001 - a record lookup must not stop the run
+        _LOGGER.warning(" [LLM:Init] %s could not report its request settings: %s: %s",
+                        getattr(provider, "provider_name", "provider"), type(exc).__name__, exc)
+        return None
+    return dict(params) if isinstance(params, dict) else None
+
+
+# Decoding settings the run records name (llm_call_log.OPTION_KEYS without "model").
+_RECORDED_DECODING_KEYS = ("temperature", "top_p", "top_k", "num_ctx", "num_predict",
+                           "think", "seed")
+
+
+def cloud_request_record(model: str, overrides: Dict[str, Any],
+                         request: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The run-record entry for a cloud-provider agent type (``llm_params_resolved``).
+
+    ``request`` is what the provider request carries besides the prompt
+    (``create_provider_invoke``'s ``request_params``). Its settings are listed under the
+    provider's own names, with ``model`` set to the run's model string. ``not_sent``
+    holds each decoding setting the request does not carry, with the value the
+    configuration gave it (None when unset): the Ollama-only ones (top_k, num_ctx,
+    num_predict, think, seed) are never sent to a cloud provider.
+
+    When ``request`` is None the provider did not say what it sends; the entry is
+    marked ``request_params_reported: False`` and the configured decoding values are
+    kept under ``configured``, not listed as sent.
+    """
+    if request is None:
+        return {
+            "model": model,
+            "request_params_reported": False,
+            "configured": {k: v for k, v in overrides.items()
+                           if k in _RECORDED_DECODING_KEYS or k == "max_tokens"},
+        }
+    record: Dict[str, Any] = {"model": model}
+    record.update((k, v) for k, v in request.items() if k not in ("model", "messages"))
+    record["not_sent"] = {k: overrides.get(k) for k in _RECORDED_DECODING_KEYS
+                          if k not in record}
+    return record
 
 
 # =============================================================================
