@@ -145,6 +145,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own names and adds `not_sent` for the decoding settings the request did not carry. `done_reason` in
   `llm_calls.jsonl` now holds the provider's finish reason for cloud calls (it was always null). What is
   sent to a provider is unchanged, and local Ollama and mock runs record exactly what they did before.
+- A run with failed model calls, or with `integrity_ok` false in `run_integrity.json`, is no longer
+  marked `submission_ready`. Before, a run whose every call was refused (a spent API quota) exited 0
+  and was marked ready. The call-log block gains `calls_with_error`, and the manifest gains
+  `model_digest_at_finalize_error`.
 
 ## [0.7.0] - 2026-11-26
 

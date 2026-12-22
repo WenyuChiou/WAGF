@@ -207,6 +207,15 @@ def submission_blockers(manifest: Dict[str, Any]) -> List[str]:
             if (block.get("calls_prompt_eval_count_ge_num_ctx") or 0) > 0:
                 blockers.append(
                     f"{block['calls_prompt_eval_count_ge_num_ctx']} prompt(s) reached num_ctx")
+            # A failed call (network, quota, provider error) leaves a decision or a reflection
+            # the model never made; it is not a model outcome.
+            if (block.get("calls_with_error") or 0) > 0:
+                blockers.append(
+                    f"{block['calls_with_error']} model call(s) failed (error field in "
+                    f"{block.get('file') or 'llm_calls.jsonl'})")
+        integrity = manifest.get("run_integrity")
+        if isinstance(integrity, dict) and integrity.get("integrity_ok") is False:
+            blockers.append("run integrity check failed (integrity_ok false in run_integrity.json)")
         missing_lines = _replayed_calls_missing_from_log(manifest)
         if missing_lines:
             blockers.append(

@@ -263,6 +263,7 @@ def test_truncation_counts_are_reported_not_judged(tmp_path, fake_ollama):
     assert summary["calls_prompt_eval_count_ge_num_ctx"] == 2
     assert summary["max_prompt_eval_count"] == 120
     assert summary["calls_with_done_reason"] == 3 and summary["calls_with_prompt_eval_count"] == 3
+    assert summary["calls_with_error"] == 0
 
 
 def test_a_timeout_is_logged_as_an_error_line(tmp_path, monkeypatch, fake_ollama):
@@ -282,6 +283,7 @@ def test_a_timeout_is_logged_as_an_error_line(tmp_path, monkeypatch, fake_ollama
     log.close()
     assert reply == "" and stats.success is False
     assert _lines(log.path)[0]["error"] == "Timeout"
+    assert log.summary()["calls_with_error"] == 1
 
 
 # ------------------------------------------------------------------ optional per-call seed
@@ -549,6 +551,27 @@ def test_manifest_times_tree_flag_and_call_log_block(tmp_path):
     assert ri["llm_call_log"]["calls_done_reason_length"] == 1
     assert meta["run_integrity"]["integrity_ok"] == ri["integrity_ok"]
     assert cl.active_log() is None
+
+
+@pytest.mark.parametrize("raises", [False, True])
+def test_the_manifest_says_why_the_finalize_digest_is_missing(tmp_path, monkeypatch, raises):
+    def lookup(model, refresh=False):
+        if raises:
+            raise RuntimeError("boom")
+        return {"digest": None, "error": "ReadTimeout"}
+
+    monkeypatch.setattr(renv, "model_identity", lookup)
+    monkeypatch.setattr(renv, "collect_run_environment",
+                        lambda model=None, captured_at=None: {"captured_at": captured_at, "errors": {}})
+    runner = _finalize_runner(tmp_path)
+    runner.config.model = "gemma3:4b"
+    runner._finish_run_records()
+    assert runner._model_digest_at_finalize is None
+    assert runner._model_digest_at_finalize_error == ("RuntimeError" if raises else "ReadTimeout")
+    runner.config.model = "mock"  # the collection below must not ask a local Ollama
+    meta = runner._collect_reproducibility_metadata()
+    assert meta["model_digest_at_finalize"] is None
+    assert meta["model_digest_at_finalize_error"] == runner._model_digest_at_finalize_error
 
 
 def test_manifest_carries_repo_relative_paths(tmp_path):
@@ -933,6 +956,14 @@ def test_a_complete_real_run_is_submission_ready(tmp_path):
     assert fields["submission_blockers"] == [] and fields["submission_ready"] is True
 
 
+def test_no_failed_calls_and_a_passing_integrity_check_stay_ready(tmp_path):
+    _files(tmp_path)
+    m = _good_manifest(run_integrity={"integrity_ok": True},
+                       llm_call_log={**_good_manifest()["llm_call_log"], "calls_with_error": 0})
+    fields = pr.seal(m, tmp_path)
+    assert fields["submission_blockers"] == [] and fields["submission_ready"] is True
+
+
 def test_a_mock_run_is_never_submission_ready(tmp_path):
     _files(tmp_path)
     fields = pr.seal(_good_manifest(model="mock"), tmp_path)
@@ -1061,6 +1092,10 @@ def test_worker_threads_keep_their_own_call_context(tmp_path):
     ({"model_digest_changed": True}, "model digest changed"),
     ({"model_digest_at_finalize": None}, "model digest unavailable"),
     ({"run_status": "aborted_exception"}, "did not finish"),
+    # Every call refused (a spent API quota) while the run still exits 0.
+    ({"llm_call_log": {**_good_manifest()["llm_call_log"], "calls_with_error": 75}},
+     "75 model call(s) failed"),
+    ({"run_integrity": {"integrity_ok": False}}, "run integrity check failed"),
     ({"run_environment": {"captured_at": "launch", "ollama_server_version": {"version": None}},
       "run_environment_at_finalize": {"captured_at": "finalize",
                                       "ollama_server_version": {"version": None}}},

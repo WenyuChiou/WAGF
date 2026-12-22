@@ -1493,11 +1493,14 @@ class ExperimentRunner:
             model = getattr(getattr(self, "config", None), "model", None)
             if isinstance(model, str) and not is_mock_model(model) \
                     and not is_cloud_provider_model(model):
-                self._model_digest_at_finalize = model_identity(model, refresh=True)["digest"]
+                _identity = model_identity(model, refresh=True)
+                self._model_digest_at_finalize = _identity["digest"]
+                self._model_digest_at_finalize_error = _identity.get("error")
             else:
                 self._model_digest_at_finalize = None
-        except Exception:  # noqa: BLE001 - the blocker "model digest unavailable" reports it
+        except Exception as exc:  # noqa: BLE001 - the blocker "model digest unavailable" reports it
             self._model_digest_at_finalize = None
+            self._model_digest_at_finalize_error = type(exc).__name__
         log = getattr(self, "_llm_call_log", None)
         if log is not None:
             try:
@@ -2299,6 +2302,8 @@ class ExperimentRunner:
         _launch_digest = (getattr(self, "_model_metadata_at_launch", None) or {}).get("model_digest")
         _final_digest = getattr(self, "_model_digest_at_finalize", None)
         metadata["model_digest_at_finalize"] = _final_digest
+        metadata["model_digest_at_finalize_error"] = getattr(
+            self, "_model_digest_at_finalize_error", None)
         metadata["model_digest_changed"] = (
             _launch_digest != _final_digest if _launch_digest and _final_digest else None)
         metadata["llm_call_log"] = getattr(self, "_llm_call_log_summary", None)

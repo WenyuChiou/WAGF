@@ -140,6 +140,8 @@ class LLMCallLog:
         self.calls_prompt_eval_count_ge_num_ctx = 0
         self.calls_with_done_reason = 0
         self.calls_with_prompt_eval_count = 0
+        # Calls whose error field is set: no reply came from the model.
+        self.calls_with_error = 0
         self.max_prompt_eval_count: Optional[int] = None
         self.write_failures = 0
         # Lines written again from a resumed run's source journal (record_replayed).
@@ -239,6 +241,8 @@ class LLMCallLog:
         slot = self._roles.setdefault(role, {})
         key = (record.get("agent_type"), opts.get("model"))
         slot[key] = slot.get(key, 0) + 1
+        if record.get("error") is not None:
+            self.calls_with_error += 1
         if done_reason is not None:
             self.calls_with_done_reason += 1
             if done_reason == "length":
@@ -313,6 +317,7 @@ class LLMCallLog:
                 "max_prompt_eval_count": self.max_prompt_eval_count,
                 "calls_with_done_reason": self.calls_with_done_reason,
                 "calls_with_prompt_eval_count": self.calls_with_prompt_eval_count,
+                "calls_with_error": self.calls_with_error,
                 "write_failures": self.write_failures,
             }
             if self.calls_replayed:
