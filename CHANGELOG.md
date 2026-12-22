@@ -137,6 +137,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Run records for a cloud-provider model (`openai:`, `azure:`, `anthropic:`, `claude:`, `gemini:`) now
+  list what the provider request carries. Before, `llm_params_resolved`, `model_roles` decoding options and
+  the `llm_calls.jsonl` options copied the agent type's `llm_params`, so a run sending only the model, the
+  prompt and temperature to OpenAI recorded top_p, top_k, num_ctx and num_predict as sent. Each provider
+  now reports its request settings (`request_params`); the manifest entry lists them under the provider's
+  own names and adds `not_sent` for the decoding settings the request did not carry. `done_reason` in
+  `llm_calls.jsonl` now holds the provider's finish reason for cloud calls (it was always null). What is
+  sent to a provider is unchanged, and local Ollama and mock runs record exactly what they did before.
 - A run with failed model calls, or with `integrity_ok` false in `run_integrity.json`, is no longer
   marked `submission_ready`. Before, a run whose every call was refused (a spent API quota) exited 0
   and was marked ready. The call-log block gains `calls_with_error`, and the manifest gains

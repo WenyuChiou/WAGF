@@ -78,6 +78,12 @@ class AnthropicProvider(LLMProvider):
             request["temperature"] = temperature
         return request
 
+    def request_params(self) -> Dict[str, Any]:
+        """What every ``invoke(prompt)`` request carries besides the prompt."""
+        request = self._request_kwargs("")
+        request.pop("messages", None)
+        return request
+
     def invoke(self, prompt: str, **kwargs) -> LLMResponse:
         """Synchronously invoke Claude model."""
         response = self._client.messages.create(

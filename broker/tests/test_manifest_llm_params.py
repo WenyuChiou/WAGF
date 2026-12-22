@@ -22,8 +22,9 @@ Fix adds three manifest keys, computed with the SAME merge the runner uses
 - ``llm_params_resolved``: per-agent-type dict of the MERGED params actually
   sent (LLM_CONFIG's run-wide num_ctx/num_predict plus whatever that type
   overrode), plus "model" (the resolved model name for that type). A
-  cloud-provider agent type records its raw overrides instead (that path
-  never merges with LLM_CONFIG). Populated by ``ExperimentRunner.get_llm_invoke``.
+  cloud-provider agent type records what its provider request carries instead
+  (that path never merges with LLM_CONFIG), plus ``not_sent``. Populated by
+  ``ExperimentRunner.get_llm_invoke``.
 - ``llm_model_defaults``: dict keyed by distinct model name, holding that
   model's own ``ollama show --modelfile`` PARAMETER lines. The mock model is
   omitted entirely; a cloud-provider model gets ``None`` paired with
@@ -198,27 +199,35 @@ class TestLLMParamsResolvedPerAgentType:
 
 
 class TestCloudProviderAgentType:
-    def test_cloud_provider_model_records_raw_overrides_not_ollama_merge(self):
+    def test_cloud_provider_model_records_its_request_not_ollama_merge(self):
         """A per-type llm_params.model naming a cloud provider (e.g.
         gemini:pro) never reaches resolve_ollama_params: create_llm_invoke's
         own routing sends it straight to create_provider_invoke, whose config
         is {"type", "model"} updated with the RAW overrides dict, never
-        LLM_CONFIG. llm_params_resolved must record exactly that, not a
-        misleading Ollama-shaped merge with num_ctx/num_predict the provider
-        path never looks at."""
+        LLM_CONFIG. llm_params_resolved must record what the provider request
+        carries (the invoke's request_params), not a misleading Ollama-shaped
+        merge with num_ctx/num_predict the provider path never looks at.
+        broker/tests/test_cloud_request_records.py covers the real providers."""
         agent_config = _FakeAgentTypeConfig({
             "trader": {"model": "gemini:pro", "temperature": 0.3},
         })
         runner = _make_runner(agent_config, model="mock")
 
-        with patch.object(
-            llm_utils, "create_provider_invoke", return_value=lambda p: ("{}", None),
-        ):
+        def fake_invoke(_prompt):
+            return "{}", None
+
+        fake_invoke.request_params = {"model": "pro", "temperature": 0.3,
+                                      "max_output_tokens": 1024}
+        with patch.object(llm_utils, "create_provider_invoke", return_value=fake_invoke):
             runner.get_llm_invoke("trader")
 
         resolved = runner._llm_resolved_params["trader"]
-        assert resolved == {"model": "gemini:pro", "temperature": 0.3}
-        # Specifically must NOT contain the Ollama-only run-wide defaults.
+        assert resolved == {
+            "model": "gemini:pro", "temperature": 0.3, "max_output_tokens": 1024,
+            "not_sent": {"top_p": None, "top_k": None, "num_ctx": None,
+                         "num_predict": None, "think": None, "seed": None},
+        }
+        # Specifically must NOT list the Ollama-only run-wide defaults as sent.
         assert "num_predict" not in resolved
         assert "num_ctx" not in resolved
 

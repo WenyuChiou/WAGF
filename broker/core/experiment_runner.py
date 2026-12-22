@@ -485,13 +485,15 @@ class ExperimentRunner:
 
             # Record the exact parameters sent by create_llm_invoke (plus the
             # resolved per-type model name) for reproducibility_manifest.json.
-            # Cloud providers use raw overrides directly rather than resolving
-            # Ollama defaults like num_ctx/num_predict.
-            if is_cloud_provider_model(model_name):
-                resolved_params = dict(overrides)
+            # A cloud provider sends only what its own request builder uses, so
+            # its entry is filled below, once the invoke exists, from what the
+            # provider reports its request carries (cloud_request_record).
+            is_cloud = is_cloud_provider_model(model_name)
+            if is_cloud:
+                resolved_params = {"model": model_name}
             else:
                 resolved_params = resolve_ollama_params(overrides)
-            resolved_params["model"] = model_name if isinstance(model_name, str) else None
+                resolved_params["model"] = model_name if isinstance(model_name, str) else None
 
             # getattr, not a bare self._llm_resolved_params: several tests
             # build a runner with ExperimentRunner.__new__ and never run
@@ -508,6 +510,17 @@ class ExperimentRunner:
                 verbose=self.config.verbose,
                 overrides=overrides
             )
+            if is_cloud:
+                from broker.utils.llm_utils import cloud_request_record
+                request = getattr(raw_invoke, "request_params", None)
+                if request is None:
+                    logger.warning(
+                        "[LLM] %s does not report what its requests carry; the run records "
+                        "mark agent type %s as request_params_reported: false.",
+                        model_name, agent_type)
+                # Filled in place: the same dict is in the cache and goes to the call log.
+                # No clear(): "model" stays readable throughout (the record sets it again).
+                resolved_params.update(cloud_request_record(model_name, overrides, request))
             # Model-call log (llm_calls.jsonl): records the calls the Ollama layer does not
             # (mock, cloud providers). Passes every prompt and reply through unchanged.
             from broker.utils.llm_call_log import wrap_invoke_with_call_log
@@ -2058,9 +2071,10 @@ class ExperimentRunner:
         #     this run actually created an invoke for, so this reports what
         #     was REALLY sent (the MERGED dict: LLM_CONFIG's run-wide
         #     num_ctx/num_predict plus whatever that type overrode, exactly
-        #     as sent to Ollama; a cloud-provider agent type instead gets its
-        #     raw overrides dict, since that path never merges with
-        #     LLM_CONFIG at all, see get_llm_invoke), not a hypothetical merge
+        #     as sent to Ollama; a cloud-provider agent type instead gets what
+        #     its provider request carries, plus `not_sent` for the decoding
+        #     settings it does not carry, see get_llm_invoke and
+        #     llm_utils.cloud_request_record), not a hypothetical merge
         #     for every configured type. Each entry also carries "model": the
         #     resolved model name for that agent type, since a per-type
         #     llm_params.model override means different agent types in the
