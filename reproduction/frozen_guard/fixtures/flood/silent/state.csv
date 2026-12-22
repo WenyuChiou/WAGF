@@ -1,0 +1,49 @@
+agent_id,year,cumulative_state,yearly_decision,executed_decision,proposed_skill,governance_intervention,failed_rules,hallucination_types,retry_count,threat_appraisal,coping_appraisal,elevated,has_insurance,relocated,trust_insurance,trust_neighbors,memory
+Agent_1,1,Only House Elevation,elevate_house,elevate_house,elevate_house,False,,,0,VH,VL,True,False,False,0.32,0.39,<sha256:2b25815d959b4f9b:len302>
+Agent_2,1,Do Nothing,do_nothing,do_nothing,do_nothing,False,,,0,M,VL,False,False,False,0.3,0.46,<sha256:ba0ac041e7394086:len330>
+Agent_3,1,Only House Elevation,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,True,False,False,0.24,0.4,<sha256:640a0d65b70cf2a4:len312>
+Agent_4,1,Do Nothing,elevate_house,do_nothing,elevate_house,False,elevation_threat_low,,3,VL,VH,False,False,False,0.42,0.34,<sha256:2d3ee36f8843c8f5:len359>
+Agent_5,1,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,L,M,False,False,False,0.4,0.41,<sha256:2297a9644309b1fc:len307>
+Agent_6,1,Only Flood Insurance,buy_insurance,buy_insurance,buy_insurance,False,,,0,VL,VH,False,True,False,0.39,0.49,<sha256:c766a822eb1dd516:len307>
+Agent_7,1,Do Nothing,elevate_house,do_nothing,elevate_house,False,elevation_threat_low,,3,L,M,False,False,False,0.32,0.49,<sha256:c766a822eb1dd516:len307>
+Agent_8,1,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,L,M,False,False,False,0.19,0.51,<sha256:eac2ae27f13dc106:len342>
+Agent_9,1,Do Nothing,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,False,False,False,0.21,0.52,<sha256:a94e42bf1caf02f9:len339>
+Agent_10,1,Only House Elevation,elevate_house,elevate_house,elevate_house,False,,,0,VH,VH,True,False,False,0.41,0.44,<sha256:aa60f2d3b7b2f7cf:len312>
+Agent_11,1,Only Flood Insurance,buy_insurance,buy_insurance,buy_insurance,False,,,0,L,VH,False,True,False,0.38,0.38,<sha256:b6dcb9d9f6539710:len335>
+Agent_12,1,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,L,M,False,False,False,0.31,0.54,<sha256:5f3d2591cf6f3389:len357>
+Agent_1,2,Only House Elevation,do_nothing,do_nothing,do_nothing,False,,,0,M,M,True,False,False,0.3,0.38,<sha256:2258236bd2446edf:len603>
+Agent_2,2,Do Nothing,elevate_house,do_nothing,elevate_house,False,elevation_threat_low,,3,L,M,False,False,False,0.28,0.45,<sha256:c3d139a86479467e:len607>
+Agent_3,2,Relocate,relocate,relocate,relocate,False,,,0,H,VH,True,False,True,0.24,0.4,<sha256:ba688894e0b94c19:len603>
+Agent_4,2,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,L,M,False,False,False,0.4,0.33,<sha256:612a35b76203146f:len746>
+Agent_5,2,Do Nothing,elevate_house,do_nothing,elevate_house,False,elevation_threat_low,,3,L,M,False,False,False,0.38,0.4,<sha256:c3d139a86479467e:len607>
+Agent_6,2,Both Flood Insurance and House Elevation,elevate_house,elevate_house,elevate_house,False,,,0,VH,M,True,True,False,0.41,0.48,<sha256:c093c4dcdf0c65bc:len598>
+Agent_7,2,Do Nothing,elevate_house,do_nothing,elevate_house,False,elevation_threat_low,,3,L,M,False,False,False,0.3,0.48,<sha256:c3d139a86479467e:len607>
+Agent_8,2,Do Nothing,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,False,False,False,0.17,0.5,<sha256:c3d139a86479467e:len607>
+Agent_9,2,Relocate,relocate,relocate,relocate,False,,,0,VH,VL,False,False,True,0.21,0.52,<sha256:3750cb495b0a2873:len673>
+Agent_10,2,Only House Elevation,do_nothing,do_nothing,do_nothing,False,,,0,M,M,True,False,False,0.39,0.43,<sha256:2258236bd2446edf:len603>
+Agent_11,2,Both Flood Insurance and House Elevation,elevate_house,elevate_house,elevate_house,False,,,0,VH,M,True,True,False,0.4,0.37,<sha256:c093c4dcdf0c65bc:len598>
+Agent_12,2,Only Flood Insurance,buy_insurance,buy_insurance,buy_insurance,False,,,0,VH,H,False,True,False,0.33,0.53,<sha256:7680486eb5691f7a:len668>
+Agent_1,3,Both Flood Insurance and House Elevation,buy_insurance,buy_insurance,buy_insurance,False,,,0,M,L,True,True,False,0.32,0.42,<sha256:ae767a098ba59877:len620>
+Agent_2,3,Only Flood Insurance,buy_insurance,buy_insurance,buy_insurance,False,,,0,VL,L,False,True,False,0.18,0.49,<sha256:b14ecc0add168804:len606>
+Agent_3,3,Relocate,relocated,N/A,N/A,False,,,0,N/A,N/A,True,False,True,0.24,0.4,<sha256:ba688894e0b94c19:len603>
+Agent_4,3,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,L,M,False,False,False,0.45,0.37,<sha256:a2773bed01903c02:len681>
+Agent_5,3,Only Flood Insurance,buy_insurance,buy_insurance,buy_insurance,False,,,0,VL,L,False,True,False,0.28,0.44,<sha256:b14ecc0add168804:len606>
+Agent_6,3,Only House Elevation,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,True,False,False,0.46,0.52,<sha256:4b5e6a602cabb0a7:len631>
+Agent_7,3,Only Flood Insurance,buy_insurance,buy_insurance,buy_insurance,False,,,0,VL,L,False,True,False,0.2,0.52,<sha256:b14ecc0add168804:len606>
+Agent_8,3,Relocate,relocate,relocate,relocate,False,,,0,H,H,False,False,True,0.17,0.5,<sha256:1c7e69d61a4888da:len662>
+Agent_9,3,Relocate,relocated,N/A,N/A,False,,,0,N/A,N/A,False,False,True,0.21,0.52,<sha256:3750cb495b0a2873:len673>
+Agent_10,3,Both Flood Insurance and House Elevation,buy_insurance,buy_insurance,buy_insurance,False,,,0,M,L,True,True,False,0.41,0.47,<sha256:ae767a098ba59877:len620>
+Agent_11,3,Both Flood Insurance and House Elevation,buy_insurance,buy_insurance,buy_insurance,False,,,0,VH,L,True,True,False,0.42,0.41,<sha256:f4b7018014460e96:len630>
+Agent_12,3,Relocate,relocate,relocate,relocate,False,,,0,M,H,False,True,True,0.33,0.53,<sha256:76bf2ed0c01de4c4:len616>
+Agent_1,4,Only House Elevation,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,True,False,False,0.3,0.46,<sha256:3dbce4e02a7170e0:len692>
+Agent_2,4,Do Nothing,do_nothing,do_nothing,do_nothing,False,,,0,H,L,False,False,False,0.16,0.53,<sha256:6cfe235156986703:len645>
+Agent_3,4,Relocate,relocated,N/A,N/A,False,,,0,N/A,N/A,True,False,True,0.24,0.4,<sha256:ba688894e0b94c19:len603>
+Agent_4,4,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,VL,VH,False,False,False,0.43,0.41,<sha256:84213843106f64ae:len654>
+Agent_5,4,Do Nothing,relocate,do_nothing,relocate,False,relocation_threat_low,,3,L,M,False,False,False,0.33,0.48,<sha256:1ebc0b4343b7d011:len640>
+Agent_6,4,Only House Elevation,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,True,False,False,0.44,0.56,<sha256:e86d14fb70bb82b8:len682>
+Agent_7,4,Do Nothing,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,VH,M,False,False,False,0.18,0.56,<sha256:6aeab4586dc8dd16:len689>
+Agent_8,4,Relocate,relocated,N/A,N/A,False,,,0,N/A,N/A,False,False,True,0.17,0.5,<sha256:1c7e69d61a4888da:len662>
+Agent_9,4,Relocate,relocated,N/A,N/A,False,,,0,N/A,N/A,False,False,True,0.21,0.52,<sha256:3750cb495b0a2873:len673>
+Agent_10,4,Relocate,relocate,relocate,relocate,False,,,0,VH,VL,True,True,True,0.41,0.47,<sha256:a08db5f79dbe5b0b:len758>
+Agent_11,4,Only House Elevation,do_nothing,do_nothing,do_nothing,False,extreme_threat_block,,3,H,M,True,False,False,0.4,0.45,<sha256:3dbce4e02a7170e0:len692>
+Agent_12,4,Relocate,relocated,N/A,N/A,False,,,0,N/A,N/A,False,True,True,0.33,0.53,<sha256:76bf2ed0c01de4c4:len616>

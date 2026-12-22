@@ -1,0 +1,6 @@
+{
+ "decisions": 41,
+ "default_after_retries": 8,
+ "rejected_after_retries": 8,
+ "retried": 19
+}

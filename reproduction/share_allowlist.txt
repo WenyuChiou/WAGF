@@ -1,0 +1,39 @@
+# Run-folder files that may be shared with other people.
+# One pattern per line, matched case-sensitively one path part at a time against the path
+# relative to the run folder: a pattern without "/" matches only files at the top of the
+# run folder ("*" never crosses a "/"). Links inside a run folder are never followed.
+# Used by reproduction/check_share.py. Copy these files with
+#   python reproduction/check_share.py --stage <dest> <run-folder>
+# which blanks absolute paths in the copy, then checks the copy.
+#
+# Run records, configuration, and per-decision audit tables only.
+
+reproducibility_manifest.json
+# broker.run's record of how the case was built (slots, flags, argv); --stage blanks its absolute paths.
+broker_run.json
+run_integrity.json
+config_snapshot.yaml
+resolved_agent_types.yaml
+launch_command.txt
+ollama_version.txt
+audit_summary.json
+governance_summary.json
+simulation_log.csv
+*_governance_audit.csv
+*_governance_audit.schema.json
+reflection_checks.jsonl
+reflection_log.jsonl
+reflection_prompts.jsonl
+validator_health.csv
+validator_health_by_agent_type.csv
+# written by check_share.py --stage into the copy: each file's sha256 before and after staging
+staged_files.json
+
+# Left out on purpose:
+#   run.log             console log; holds local paths
+#   llm_journal.jsonl   irrigation only; holds local paths
+#   run_metadata.json   may hold the whole process environment
+#   raw/*.jsonl         raw LLM traces, large. The scan cannot see personal data in free text, so
+#                       they are not shared by default. Add "raw/*.jsonl" here only after that
+#                       is checked.
+#   *.png               figures made while the run was in progress

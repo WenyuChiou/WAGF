@@ -1,0 +1,218 @@
+# Phase 6T-F.1 (2026-05-29): social_media_influencer experiment config.
+#
+# SEPARATE from the frozen paper-3 production config
+# (config/ma_agent_types.yaml, md5 ccf334f48e9bee544b1bb577104246d5). Adding
+# the influencer agent_type to the production file would change agent
+# iteration + RNG draw order even with social feeds OFF and break the v21
+# 5-seed gemma3:4b byte-identity dataset. This file is therefore a
+# self-contained agent_types config (mirrors the
+# examples/single_agent/agent_types_stress.yaml variant convention) holding
+# ONLY the social_media_influencer block.
+#
+# Scope = Phase 6T-F.1 (config / prompt / skills / verb->skill map only).
+# The producer-side lifecycle wiring (InfluencerLifecycleHandler.post_decision
+# -> env.add_post + decision phase + dependency ordering) lands in 6T-F.2, the
+# ERROR-level narrative action-coherence validators in 6T-F.3, and the
+# FollowerNetwork seeding + e2e mock smoke in 6T-F.4. No governance block is
+# declared here yet — that is 6T-F.3's surface.
+shared:
+  rating_scale: VL=Very Low, L=Low, M=Medium, H=High, VH=Very High
+
+social_media_influencer:
+  description: >-
+    Social-media influencer agent for the Passaic River Basin flood domain.
+    An active decider that chooses what (if anything) to post each year,
+    governed by the narrative_diffusion behavioural framework (salience /
+    virality / audience_fit / narrative_consistency).
+  default_skill: maintain_silence
+  # narrative_diffusion is pre-registered with its construct registry +
+  # label ordering by broker.domains.water.thinking_checks; the matching
+  # framework binding lives in FloodGovernanceMixin._AGENT_TYPE_FRAMEWORK.
+  psychological_framework: narrative_diffusion
+  llm_params:
+    num_ctx: 16384
+    # 6T-F.5 (2026-06-06): 1024 -> 2048. The influencer emits 4 nested
+    # {label, reason} appraisals (salience / virality / audience_fit /
+    # narrative_consistency) BEFORE the decision; real e4b writes long reasons
+    # and 1024 output tokens were exhausted before the `decision` field, so the
+    # response truncated -> strict_mode parse failure (observed 3/5 years in the
+    # 2026-06-06 e4b validation). Households parse fine because they already use
+    # 2048. Matching them gives room for all 4 appraisals + decision + reasoning.
+    num_predict: 2048
+  prompt_template_file: prompts/social_media_influencer.txt
+  response_format:
+    fields:
+    - key: salience
+      type: appraisal
+      required: true
+      construct: SALIENCE
+    - key: virality
+      type: appraisal
+      required: true
+      construct: VIRALITY
+    - key: audience_fit
+      type: appraisal
+      required: false
+      construct: AUDIENCE_FIT
+    - key: narrative_consistency
+      type: appraisal
+      required: false
+      construct: NARRATIVE_CONSISTENCY
+    - key: decision
+      type: choice
+      required: true
+    - key: reasoning
+      type: text
+      required: false
+  log_fields:
+  - salience
+  - virality
+  - audience_fit
+  - narrative_consistency
+  parsing:
+    decision_keywords:
+    - decision
+    - choice
+    # 6T-F.5 (2026-06-03): the four post-actions are MUTUALLY-EXCLUSIVE
+    # strategic choices (amplify / counter / share / stay-silent), so the LLM
+    # must always see all four to make an appraisal-driven decision. Without
+    # full_disclosure the always-on SkillRetriever (top_n=3, min_score=0.05;
+    # active because the runner's default memory engine is non-Window
+    # humancentric) relevance-ranks the four skills against the flood context:
+    # amplify_event scores highest, maintain_silence scores ~0 and is dropped,
+    # so the menu collapses to 1-3 options and a low-salience year has no
+    # "stay silent" option — boxing the agent into amplify. (The e4b "parse
+    # failures" were off-menu decisions, NOT a response_format flaw.)
+    # NOTE: full_disclosure also bypasses SkillRetriever's global_skills
+    # injection — harmless here (the influencer declares no global_skills); if a
+    # later phase adds them to this block, revisit retriever.retrieve().
+    full_disclosure: true
+    default_skill: maintain_silence
+    # 6T-F.3 (2026-05-29): flipped to true now that the ERROR-level narrative
+    # action-coherence thinking_rules (governance.strict.social_media_influencer
+    # below) have landed. With strict_mode true a malformed / incoherent
+    # response triggers a governance retry instead of silently falling through
+    # to default_skill: maintain_silence.
+    strict_mode: true
+    preprocessor:
+      type: smart_repair
+    actions:
+    - id: amplify_event
+      aliases:
+      - AMPLIFY
+      - amplify
+      - amplify_event
+      - boost
+      - Amplify event
+      - '[AMPLIFY]'
+      description: Amplify an unfolding flood event to maximise reach across the follower network
+    - id: post_counter_narrative
+      aliases:
+      - COUNTER
+      - counter
+      - counter_narrative
+      - post_counter_narrative
+      - debunk
+      - Post counter-narrative
+      - '[COUNTER]'
+      description: Push back on a misleading or inconsistent flood narrative
+    - id: share_success_story
+      aliases:
+      - SHARE
+      - share
+      - share_success_story
+      - success_story
+      - Share success story
+      - '[SHARE]'
+      description: Share a concrete adaptation success story to model protective behaviour
+    - id: maintain_silence
+      aliases:
+      - SILENCE
+      - silence
+      - maintain_silence
+      - stay_silent
+      - nothing
+      - Maintain silence
+      - '[SILENCE]'
+      description: Post nothing this year — preserve credibility when the moment is low-salience or low-virality
+    constructs:
+      SALIENCE:
+        keywords:
+        - salience
+        - relevant
+        - moment
+        regex: (?i)(?:label)?[:\s\*\[]*\b(VL|L|M|H|VH)\b
+      VIRALITY:
+        keywords:
+        - virality
+        - viral
+        - spread
+        regex: (?i)(?:label)?[:\s\*\[]*\b(VL|L|M|H|VH)\b
+      AUDIENCE_FIT:
+        keywords:
+        - audience
+        - fit
+        - followers
+        regex: (?i)(?:label)?[:\s\*\[]*\b(VL|L|M|H|VH)\b
+      NARRATIVE_CONSISTENCY:
+        keywords:
+        - consistency
+        - consistent
+        - brand
+        regex: (?i)(?:label)?[:\s\*\[]*\b(VL|L|M|H|VH)\b
+# Phase 6T-F.3 (2026-05-29): ERROR-level narrative action-coherence rules.
+# TOP-LEVEL governance block (mirrors the households' governance.strict.* in
+# the frozen ma_agent_types.yaml — the runtime governance loader reads it from
+# here, NOT from inside the agent-type block). Only social_media_influencer is
+# governed here; this file does not touch any frozen agent_type. The two ERROR
+# bands mirror NarrativeDiffusionFramework.get_blocked_skills (kept in sync by
+# broker/tests/test_narrative_diffusion_coherence.py).
+governance:
+  strict:
+    social_media_influencer:
+      identity_rules: []
+      # maintain_silence is the always-safe fallback (narrative-channel
+      # analogue of do_nothing) — deliberately never blocked, so the model
+      # always keeps a non-retry escape. Declared so the requisite-variety
+      # coverage check treats its omission as intentional.
+      documented_unconstrained_skills:
+        - maintain_silence
+      thinking_rules:
+        # Band 1 — dead moment: nothing salient or spreading, so there is no
+        # live narrative to amplify, counter, or attach a story to. Only
+        # maintain_silence is coherent.
+        - id: influencer_dead_moment_blocks_posting
+          construct: SALIENCE
+          conditions:
+          - construct: SALIENCE
+            values: [VL, L]
+          - construct: VIRALITY
+            values: [VL, L]
+          blocked_skills:
+          - amplify_event
+          - post_counter_narrative
+          - share_success_story
+          level: ERROR
+          message: "Low salience and low virality: there is no live narrative to amplify, counter, or attach a story to. Staying silent is the coherent choice."
+        # Band 2 — off-brand: a salient (but not yet viral) narrative that
+        # contradicts your established positions should be countered or left
+        # alone, not amplified or boosted with a success story. Gated on
+        # virality NOT high so a high-salience + high-virality moment (where
+        # amplifying IS expected) is exempt.
+        - id: influencer_off_brand_blocks_promotion
+          construct: NARRATIVE_CONSISTENCY
+          conditions:
+          - construct: NARRATIVE_CONSISTENCY
+            values: [VL, L]
+          - construct: SALIENCE
+            values: [H, VH]
+          - construct: VIRALITY
+            values: [VL, L, M]
+          blocked_skills:
+          - amplify_event
+          - share_success_story
+          level: ERROR
+          message: "Low narrative consistency with high salience: amplifying or sharing a narrative that contradicts your established positions is incoherent. Counter it or stay silent."
+metadata:
+  version: v2-6tf3-social-media-influencer-error-validators
+  base_config_md5: ccf334f48e9bee544b1bb577104246d5

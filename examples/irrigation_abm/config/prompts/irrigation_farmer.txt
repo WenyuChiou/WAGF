@@ -1,0 +1,27 @@
+{system_prompt}{priority_section}{narrative_persona}
+{water_situation_text}
+{feedback_dashboard}
+Your memory includes:
+{memory}
+
+First, assess your WATER SUPPLY situation by considering:
+- Water Supply Outlook: Is your water supply abundant (VL), adequate (L), tight (M), scarce (H), or very scarce (VH) this season?
+- Demand-Supply Balance: Is your current water request well matched to the available supply, or is there a gap?
+Then rate your water_scarcity_assessment.
+
+Next, assess your ADAPTIVE CAPACITY by considering:
+- Capacity to Adjust: How much can you change your request this year, given the options below?
+- Cost of Change: What would you risk by changing your request (a larger shortfall if you ask for more than is delivered, or less water to produce with if you ask for less)?
+- Benefit of Keeping: What is the advantage of requesting the same amount you received last year?
+Then rate your adaptive_capacity_assessment.
+
+Now, choose one of the following water management actions:
+{options_text}{option_notes}
+
+{rating_scale}
+
+Please respond using the EXACT JSON format below.
+- Use EXACTLY one of: VL, L, M, H, VH for each appraisal label.
+- "decision" MUST be the NUMERIC ID ({valid_choices_text}) from the options list.
+- Ensure all keys match the format exactly.
+{response_format}
