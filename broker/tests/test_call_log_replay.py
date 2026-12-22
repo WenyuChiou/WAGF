@@ -192,6 +192,7 @@ def test_a_replayed_exception_logs_its_line_then_raises_again(tmp_path):
         resumed.wrap("agent_a", _logged(_forbidden))("p1")
     (row,) = _lines(tmp_path / "b2" / "llm_calls.jsonl")
     assert row["replayed"] is True and row["error"] == "ValueError" and row["prompt"] == "p1"
+    assert resumed_log.summary()["calls_with_error"] == log.summary()["calls_with_error"] == 1
 
 
 def test_a_call_that_wrote_several_lines_replays_them_all(tmp_path):

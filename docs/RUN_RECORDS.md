@@ -30,11 +30,13 @@ The list lives in one place, `broker/utils/provenance_requirements.py`
   model as not loaded yet. `ollama_loaded_model_at_launch`, `ollama_loaded_model_at_finalize` and
   `ollama_cpu_offload` repeat the readings at the top level.
 - Model calls: `llm_call_log` (counts: `calls_logged`, `calls_done_reason_length`,
-  `calls_prompt_eval_count_ge_num_ctx`, `max_prompt_eval_count`, `write_failures`, `file_sha256`;
+  `calls_prompt_eval_count_ge_num_ctx`, `max_prompt_eval_count`, `calls_with_error` (calls that
+  failed: network, timeout, HTTP or provider error, so no reply came from the model),
+  `write_failures`, `file_sha256`;
   a resumed run adds `calls_replayed`, the lines written again from the journal, which the other
   counts include),
   `llm_sampling_seed_mode`, `llm_sampling_seeded`, `model_digest`, `model_digest_at_finalize`,
-  `model_digest_changed`.
+  `model_digest_at_finalize_error` (why that lookup failed), `model_digest_changed`.
 - `model_roles`: one entry per role that called a model (`decision`, `reflection`, `other`), each with
   the model, digest, quantization, endpoint (`mock`, a cloud provider name, or `ollama@host:port`, never a
   key), decoding options, `adaptation: "none (off the shelf)"`.
@@ -87,7 +89,10 @@ own `--strict-provenance` check and the runner does not repeat it.
 The manifest and `run_integrity.json` carry `submission_ready` and `submission_blockers`, and the run
 prints them at its end. It is false when: the model is a mock; the tree was dirty or the run used
 `--allow-dirty-tree`; provenance is incomplete; the run did not finish normally; any call ended with
-`done_reason` `length` or a prompt reached `num_ctx`; the agent-types config or the launch script lies
+`done_reason` `length` or a prompt reached `num_ctx`; any model call failed (`calls_with_error`; a
+spent API quota, for example, fails every call while the run still exits 0; a failed attempt counts
+even when a later retry succeeded); `run_integrity.json` reports `integrity_ok` false; the
+agent-types config or the launch script lies
 outside the WAGF repo; part of the model ran on the CPU; the WAGF commit,
 the Ollama version or the model digest changed between launch and finalize; an Ollama model's digest
 is unavailable; neither reading has the Ollama server version; or the finalize reading of Ollama's

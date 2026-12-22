@@ -135,6 +135,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comment saying why they have no effect. `--memory-seed` has no effect while deterministic consolidation is
   on. Frozen guard: every case unchanged (its irrigation arms run 2 years, too short to show the new order).
 
+### Fixed
+
+- A run with failed model calls, or with `integrity_ok` false in `run_integrity.json`, is no longer
+  marked `submission_ready`. Before, a run whose every call was refused (a spent API quota) exited 0
+  and was marked ready. The call-log block gains `calls_with_error`, and the manifest gains
+  `model_digest_at_finalize_error`.
+
 ## [0.7.0] - 2026-11-26
 
 ### Added
