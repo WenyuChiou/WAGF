@@ -52,6 +52,16 @@ class LLMProvider(ABC):
         """Check if provider is available and properly configured."""
         return True
 
+    def request_params(self) -> Optional[Dict[str, Any]]:
+        """The settings every ``invoke(prompt)`` request carries, besides the prompt.
+
+        Read by the run records (``create_provider_invoke`` in
+        ``broker/utils/llm_utils.py``), so they list what the request carries and
+        not what the configuration asked for. ``None`` means the provider does not
+        say; the records then mark the request as unreported.
+        """
+        return None
+
 class LLMProviderRegistry:
     """Registry to manage multiple LLM providers."""
     
@@ -196,3 +206,6 @@ class RateLimitedProvider(LLMProvider):
 
     def validate_connection(self) -> bool:
         return self.base_provider.validate_connection()
+
+    def request_params(self) -> Optional[Dict[str, Any]]:
+        return self.base_provider.request_params()

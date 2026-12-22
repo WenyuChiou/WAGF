@@ -769,9 +769,15 @@ gap:
   SAMPLING keys (`temperature`/`top_p`/`top_k`): an absent one means Ollama's
   own modelfile default was used, not that nothing was sent at all. A
   cloud-provider agent type (`llm_params.model` naming a known provider, e.g.
-  `gemini:pro`) instead records its RAW `llm_params` overrides, since that
-  path never merges with `LLM_CONFIG`; that dict IS what the provider
-  actually receives.
+  `gemini:pro`) never merges with `LLM_CONFIG`, and its provider sends only
+  the settings its own request builder uses (OpenAI: `temperature` and a
+  token limit when set; Anthropic: `max_tokens` and `temperature` when set;
+  Gemini: `temperature` and `max_output_tokens`). Its entry lists exactly
+  those, under the provider's own names, plus `not_sent`: each decoding
+  setting (`temperature`, `top_p`, `top_k`, `num_ctx`, `num_predict`, `think`,
+  `seed`) the request does not carry, with the value `llm_params` gave it
+  (`null` when unset). `top_k`, `num_ctx`, `num_predict`, `think` and `seed`
+  are Ollama-only and always land there.
 - `llm_model_defaults`: a dict keyed by every DISTINCT model this run
   resolved (not just the CLI `--model`), each value that model's own
   `ollama show <model> --modelfile` `PARAMETER` lines (`stop` is always a
@@ -793,8 +799,8 @@ gap:
   to be (un)seeded.
 
 All three keys describe Ollama runs specifically; a run using only
-cloud-provider models still gets `llm_params_resolved` (it is what those
-providers actually received) but `llm_model_defaults` and
+cloud-provider models still gets `llm_params_resolved` (what those
+providers' requests carried) but `llm_model_defaults` and
 `llm_sampling_seeded` reflect that no Ollama call was ever made.
 
 ### 3.5 Empty Content from LLM

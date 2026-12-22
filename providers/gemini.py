@@ -75,30 +75,35 @@ class GeminiProvider(LLMProvider):
             raw_response=response
         )
     
-    def invoke(self, prompt: str, **kwargs) -> LLMResponse:
-        """Synchronously invoke Gemini model."""
-        # Optional: override generation config if kwargs provided
-        generation_config = {
+    def _generation_config(self, **kwargs) -> Dict[str, Any]:
+        """The generation config sent with each request (kwargs override the config)."""
+        return {
             "temperature": kwargs.get("temperature", self.config.temperature),
             "max_output_tokens": kwargs.get("max_tokens", self.config.max_tokens),
         }
-        
+
+    def request_params(self) -> Dict[str, Any]:
+        """What every ``invoke(prompt)`` request carries besides the prompt.
+
+        A None field is left out: the SDK's GenerationConfig drops it, so the
+        model's own default applies.
+        """
+        sent = {k: v for k, v in self._generation_config().items() if v is not None}
+        return {"model": self.config.model, **sent}
+
+    def invoke(self, prompt: str, **kwargs) -> LLMResponse:
+        """Synchronously invoke Gemini model."""
         response = self.model.generate_content(
             prompt,
-            generation_config=generation_config
+            generation_config=self._generation_config(**kwargs)
         )
         return self._format_response(response)
     
     async def ainvoke(self, prompt: str, **kwargs) -> LLMResponse:
         """Asynchronously invoke Gemini model."""
-        generation_config = {
-            "temperature": kwargs.get("temperature", self.config.temperature),
-            "max_output_tokens": kwargs.get("max_tokens", self.config.max_tokens),
-        }
-        
         response = await self.model.generate_content_async(
             prompt,
-            generation_config=generation_config
+            generation_config=self._generation_config(**kwargs)
         )
         return self._format_response(response)
     

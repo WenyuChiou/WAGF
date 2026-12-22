@@ -10,7 +10,7 @@ flag or config key turns them off; `global_config.provenance` accepts only `inpu
 
 | File | Content |
 |---|---|
-| `llm_calls.jsonl` | One line per model call: `call_index`, `started_at_utc`, `agent_ids`, `agent_type`, `year`, `kind` (`decision`, `decision_retry`, `reflection`, `reflection_retry`, `other`), `attempt`, the full `prompt` and its `prompt_sha256`, the full `reply`, `options` (model, temperature, top_p, top_k, num_ctx, num_predict, think, seed), `prompt_eval_count`, `eval_count`, `done_reason`, `wall_seconds`, `error`. It never changes a prompt or a reply. In a resumed run (`--resume-from`), the calls answered from the journal are written again from the crashed run's log, with `"replayed": true` added and their original `started_at_utc` and `wall_seconds`, so the resumed folder's log holds every call of the run. |
+| `llm_calls.jsonl` | One line per model call: `call_index`, `started_at_utc`, `agent_ids`, `agent_type`, `year`, `kind` (`decision`, `decision_retry`, `reflection`, `reflection_retry`, `other`), `attempt`, the full `prompt` and its `prompt_sha256`, the full `reply`, `options` (model, temperature, top_p, top_k, num_ctx, num_predict, think, seed; `null` = not sent), `prompt_eval_count`, `eval_count`, `done_reason` (Ollama's `done_reason`; for a cloud model the provider's own finish reason as it names it, e.g. OpenAI `stop`/`length`, Anthropic `end_turn`/`max_tokens`, Gemini the SDK's finish-reason text; only `length` counts in `calls_done_reason_length`), `wall_seconds`, `error`. For a cloud model the options list only what the provider request carries (`top_k`, `num_ctx`, `num_predict`, `think` and `seed` are never sent); its token limit, if any, is in the manifest's `llm_params_resolved`. It never changes a prompt or a reply. In a resumed run (`--resume-from`), the calls answered from the journal are written again from the crashed run's log, with `"replayed": true` added and their original `started_at_utc` and `wall_seconds`, so the resumed folder's log holds every call of the run. |
 | `reproducibility_manifest.json` | The manifest keys below. |
 | `run_integrity.json` | Integrity checks, the call-log counts, and the same `provenance_*` / `submission_*` verdict as the manifest. |
 | `config_snapshot.yaml` | The agent-types config with the run's command-line overrides. |
@@ -37,7 +37,12 @@ The list lives in one place, `broker/utils/provenance_requirements.py`
   `model_digest_changed`.
 - `model_roles`: one entry per role that called a model (`decision`, `reflection`, `other`), each with
   the model, digest, quantization, endpoint (`mock`, a cloud provider name, or `ollama@host:port`, never a
-  key), decoding options, `adaptation: "none (off the shelf)"`.
+  key), decoding options (`null` = not sent), `adaptation: "none (off the shelf)"`.
+- `llm_params_resolved`: per agent type, the settings its requests carried and `model`. For a
+  cloud model these are the provider request's own settings (e.g. OpenAI `max_completion_tokens`,
+  Anthropic `max_tokens`) plus `not_sent`, the decoding settings the request did not carry with the
+  values `llm_params` gave them. A provider that does not say what it sends gets
+  `request_params_reported: false` and the configured values under `configured`.
 - `execution_order`: `workers`, how agents are ordered within a year (fixed registration order, never
   shuffled by the runner), `agent_ids_in_order` and its hash.
 - `resolution_policy`: `max_governance_retries`, `max_format_attempts` (model calls one decision may use before an unparsed reply becomes an ABORTED row: 3, the first call plus two format retries), `retry_framing` (always `plain`),
