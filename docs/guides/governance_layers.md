@@ -554,6 +554,8 @@ with the self-report identical on every row.
 
 ## 7. Related
 
+- [Population report guide](population_report_guide.md) — both layers check one decision
+  at a time; this report looks at the whole group of agents and blocks nothing.
 - [Retry feedback guide](retry_feedback_guide.md) — how to write rule messages
   and suggestions, what each retry mode sends, and how to record the exact
   retry prompt.
