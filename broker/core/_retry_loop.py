@@ -23,6 +23,7 @@ from ..interfaces.skill_types import (
 from ..utils.llm_utils import accumulate_llm_stats
 from ..utils.llm_call_log import call_context, year_of
 from ..utils.logging import logger
+from ..utils.parsing.unified_adapter import UNOFFERED_CHOICE_PREFIX
 from ._advise import build_intervention_reports, render_intervention_prompt
 from ._appraisal_freeze import construct_label_dict
 
@@ -189,6 +190,11 @@ class RetryMixin:
                         )
                     else:
                         msg = "Response was unparsable. Please output a valid JSON decision matching the expected format."
+                        # governance.stable_option_ids: say what was wrong with the
+                        # decision and which numbers are offered.
+                        for _warning in _stashed or []:
+                            if UNOFFERED_CHOICE_PREFIX in _warning:
+                                msg = _warning.split(UNOFFERED_CHOICE_PREFIX, 1)[1]
                         logger.warning(
                             f" [Broker:Retry] LLM responded ({raw_len} chars) but parser rejected "
                             f"(Attempt {initial_attempts}/{max_initial_attempts}) — see "

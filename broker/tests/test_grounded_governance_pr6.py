@@ -34,6 +34,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from broker.core._advise import (
     build_intervention_reports,
@@ -1356,6 +1357,57 @@ def test_a_fired_identity_rule_lands_in_the_world_grounded_column(monkeypatch):
     assert [r.metadata["rule_id"] for r in results] == ["already_done"]
     assert results[0].metadata["grounding"] == "world"
     assert _safe_rules_by_grounding([results]) == (["already_done"], [])
+
+
+@pytest.mark.parametrize("menu_setting, expected", [({}, ["wait"]),
+                         ({"menu_filter": False}, ["take_action", "wait"])])
+def test_identity_rule_menu_filter_is_independent_of_enforcement(monkeypatch, menu_setting, expected):
+    from broker.config.agent_types.base import ValidationRuleRef
+    from broker.config.schema import GovernanceRule
+    from broker.core._skill_filtering import SkillFilterMixin
+
+    monkeypatch.setenv("GOVERNANCE_PROFILE", "default")
+    rule = {**IDENTITY_RULE, **menu_setting}
+    cfg = _config({"operator_agent": {"governance": {"default": {"identity_rules": [rule]}}}})
+    assert GovernanceRule(**rule).menu_filter is menu_setting.get("menu_filter", True)
+    assert ValidationRuleRef.from_dict(rule).menu_filter is menu_setting.get("menu_filter", True)
+    host = SkillFilterMixin()
+    host.config = cfg
+    state = {"action_already_taken": True}
+    assert host._filter_identity_skills("operator_agent", ["take_action", "wait"], state) == expected
+
+    result, = _validator(cfg).validate_identity("operator_agent", "A1", "take_action", state)
+    assert not result.valid
+    assert result.metadata["rule_id"] == "already_done"
+    assert result.errors == ["[Rule: already_done] Already taken."]
+
+
+def _load_rules(tmp_path, kind, rule):
+    path = tmp_path / "agent_types.yaml"
+    path.write_text(yaml.safe_dump(
+        {"operator_agent": {"governance": {"default": {kind: [rule]}}}}), encoding="utf-8")
+    return AgentTypeConfig.load(str(path), force_reload=True)
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_menu_filter_reaches_the_loaded_rule(tmp_path, value):
+    cfg = _load_rules(tmp_path, "identity_rules", {**IDENTITY_RULE, "menu_filter": value})
+    assert [r.menu_filter for r in cfg.get_identity_rules("operator_agent")] == [value]
+
+
+@pytest.mark.parametrize("value", ["false", 0, None])
+def test_menu_filter_must_be_true_or_false(tmp_path, value):
+    rule = {**IDENTITY_RULE, "menu_filter": value}
+    with pytest.raises(ValueError, match="'already_done' must be true or false"):
+        _load_rules(tmp_path, "identity_rules", rule)
+
+
+@pytest.mark.parametrize("kind", ["thinking_rules", "coherence_rules", "financial_rules"])
+def test_menu_filter_on_another_kind_of_rule_is_refused(tmp_path, kind):
+    rule = {"id": "t1", "conditions": [{"construct": "X", "values": ["H"]}],
+            "blocked_skills": ["take_action"], "menu_filter": False}
+    with pytest.raises(ValueError, match=f"'t1' in {kind}"):
+        _load_rules(tmp_path, kind, rule)
 
 
 def test_grounding_metadata_reaches_no_existing_audit_column():

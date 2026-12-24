@@ -652,6 +652,8 @@ class HumanCentricMemoryEngine(MemoryEngine):
         ``reflection_slot=None`` restores the original selection for readers
         that require it. ``significant_tie_break='recent'`` chooses newer
         timestamps for equal decayed importance; both options default off.
+        ``include_dates=True`` adds each item's stored ``type`` and ``year`` to
+        what is returned; the selection does not change.
         """
         
         if agent.id not in self.working:
@@ -703,7 +705,7 @@ class HumanCentricMemoryEngine(MemoryEngine):
 
         def payload(memory, score=None):
             item = self._memory_payload(memory, score)
-            if separate_reflection:
+            if separate_reflection or kwargs.get("include_dates"):
                 item.update({key: memory[key] for key in ("type", "year") if key in memory})
             return item
 

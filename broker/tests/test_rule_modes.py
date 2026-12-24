@@ -197,6 +197,28 @@ def test_told_and_checked(run):
     assert row["unenforced_rules_broken_first"] == ""
 
 
+@pytest.mark.parametrize("mode", ["checked", "told_and_checked"])
+def test_a_checked_rule_can_leave_its_option_on_the_menu(run, mode):
+    def edit(data):
+        data["farmer"]["governance"]["strict"]["identity_rules"][0]["menu_filter"] = False
+
+    row, prompt, executed, _ = run({"use_limit": mode}, edit=edit)
+    assert "2. pump_words" in prompt
+    assert (TOLD in prompt) is (mode == "told_and_checked")
+    assert (row["initial_skill"], row["failed_rules"]) == ("pump", "use_limit")
+    assert (row["retry_count"], executed) == ("1", "wait")
+
+
+def test_fixed_option_numbers_with_an_option_off_the_menu(run):
+    def edit(data):
+        data["global_config"]["governance"]["stable_option_ids"] = True
+
+    _, prompt, executed, _ = run({"calm": "off"}, want="drain", edit=edit)
+    menu = prompt.split("MENU")[1]
+    assert "1. wait_words\n3. drain_words" in menu and "pump_words" not in menu
+    assert executed == "drain"
+
+
 def test_a_thinking_rule_can_be_turned_off(run):
     assert run(want="drain")[2] == "wait"
     row, _, executed, _ = run({"calm": "off"}, want="drain")

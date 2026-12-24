@@ -1292,6 +1292,12 @@ def _invoke_ollama_direct(model: str, prompt: str, params: Dict[str, Any], verbo
         return "", LLMStats(retries=0, success=False, latency_ms=_elapsed_ms(t0))
 
 
+#: The built-in mock, picking from the lines that start with an option number instead of the
+#: first "N. word" anywhere in the prompt ("the year 2019. You ..."). ExperimentRunner uses it
+#: for a mock run with governance.stable_option_ids.
+MOCK_OPTION_LINES = "mock:option_lines"
+
+
 def create_llm_invoke(model: str, verbose: bool = False, overrides: Optional[Dict[str, Any]] = None) -> LLMInvokeFunc:
     """
     Creates an invocation function for a given model using LangChain-Ollama.
@@ -1345,6 +1351,8 @@ def create_llm_invoke(model: str, verbose: bool = False, overrides: Optional[Dic
 
             # Extract the first numbered option from prompt (works for any domain)
             option_pattern = r'(\d+)\.\s+\w+'
+            if model == MOCK_OPTION_LINES:
+                option_pattern = r'(?m)^\s*' + option_pattern
             options = re.findall(option_pattern, prompt)
             decision_id = int(options[0]) if options else 1
 

@@ -127,7 +127,7 @@ unless written. Defaults are the constructor defaults of `HumanCentricMemoryEngi
 |-------|------|---------|-------------|
 | `retrieval_top_k` | int | 3 | Agent-type `memory` block. Memories put in the prompt (`broker/components/context/providers.py (DEFAULT_RETRIEVAL_TOP_K)`) |
 | `composed_retrieval` | bool | off | Agent-type `memory` block. With `true` and an engine in `legacy` ranking, the block's `window_size` and `top_k_significant` are passed to retrieval (recent window plus most significant long-term items) instead of a flat `retrieval_top_k` (`MemoryProvider.provide`) |
-| `display_order` | `salience` or `engine` | `salience` | Agent-type `memory` block. `salience` sorts the prompt's memory lines by importance. `engine` prints them in the order the memory engine returned them (with composed retrieval: significant lines, then the recent window oldest first, then the latest reflection). Any other value raises (`MemoryProvider.display_order`, `TieredContextBuilder._format_memory_engine_order`) |
+| `display_order` | `salience`, `engine` or `chronological` | `salience` | Agent-type `memory` block. `salience` sorts the prompt's memory lines by importance. `engine` prints them in the order the memory engine returned them (with composed retrieval: significant lines, then the recent window oldest first, then the latest reflection). `chronological` prints memories oldest first by their stored `year`, then reflections and memories stored without a year, in the order the engine returned them; when no memory has a year, the order in which they were stored is used. It changes the order only, not which memories are shown. It needs an engine that returns the year (`humancentric`); one that returns plain text raises. Any other value raises (`MemoryProvider.display_order`, `TieredContextBuilder._format_memory_for_context`) |
 | `consolidation_threshold`, `consolidation_probability`, `decay_rate` | float | 0.6, 0.7, 0.1 | See the table above |
 | `forgetting_threshold` | float | 0.2 | Importance below which a memory may be forgotten |
 | `max_working`, `max_longterm` | int | 0 | Capacity of the working and long-term stores; 0 means unlimited |
@@ -377,6 +377,7 @@ per retry prompt.
 | `max_retries` | int | No | 3 | Maximum governance loop retries after rule violations |
 | `max_reports_per_retry` | int | No | 3 | Maximum `InterventionReport` objects injected per retry |
 | `shuffle_options` | bool | No | false | Randomize skill option order per LLM call (mitigates positional bias) |
+| `stable_option_ids` | bool | No | false | Keeps each action's number when an option is taken off the menu, and accepts only an offered number as the decision. Cannot be combined with `shuffle_options`. See [Fixed option numbers](#fixed-option-numbers). |
 | `domain` | string | No | (none) | Domain selector for domain-specific validator injection (e.g., `irrigation`) |
 | `advise_mode` | string | No | `off` | Soft-rule channel: `off` / `record` / `feedback`. See below. |
 | `rule_modes` | mapping | No | (absent) | `{rule id: mode}` with mode `off` / `told` / `checked` / `told_and_checked`. A rule not listed is `checked`. See [2.4.6](#246-rule-modes-told-checked-both-or-neither). |
@@ -471,6 +472,23 @@ bug here must never silently run as `full` and leak rule content into a run
 an operator believed was content-free. CLI: `examples/single_agent/run_flood.py
 --retry-feedback-mode {full,placebo,silent}`. Full semantics:
 `docs/guides/governance_layers.md`.
+
+#### Fixed option numbers
+
+By default the options are renumbered every time: when option 1 is taken off a
+three-option menu, the other two are shown as 1 and 2, so the same number can mean
+different actions in different years. With `stable_option_ids: true`:
+
+- each action keeps its position in the agent type's `actions` list, so the menu
+  above shows 2 and 3;
+- the decision is the top-level decision field of the response's one JSON object,
+  and it must be one of the numbers offered. Text may come before the object if it has no
+  `{`. Any other response, broken JSON included, is rejected and the model is asked again.
+  For a first answer the new prompt says what was wrong and which numbers are offered; for
+  an answer to a rule's retry it is the usual format message. The parser does not look for
+  a digit or an action name elsewhere in the response, as it does without this setting;
+- the prompt template must contain `{options_text}` or `{skills_text}`;
+- the built-in `mock` model picks the first option line of the menu.
 
 ---
 
@@ -1267,6 +1285,7 @@ skills that violate physical or institutional constraints.
 | `blocked_skills` | list[string] | Yes | -- | Skill IDs blocked when the precondition is true |
 | `level` | string | No | `"ERROR"` | Enforcement level. Valid values: `ERROR`, `WARNING` |
 | `message` | string | No | "" | Explanation message |
+| `menu_filter` | bool | No | `true` | `true` takes the blocked skills off the menu before the agent answers. `false` leaves them on the menu, and the rule is checked only on the answer, so the agent can propose the action and is told why it was blocked. |
 | `tell` | string | Only when told | -- | As in 2.4.2. |
 
 **Example:**
@@ -1372,8 +1391,9 @@ irrigator:
   it is recorded (`unenforced_rules_broken_first` / `_last` in
   `docs/AUDIT_SCHEMA.md`). It is never enforced, whatever its `level` says.
 - An `identity_rules` entry that is checked also takes the blocked option off the
-  menu. Its first-proposal count is therefore not comparable with the same rule in
-  a mode that is not enforced; compare the executed counts.
+  menu, unless it sets `menu_filter: false`. When the option is off the menu, the
+  first-proposal count is not comparable with the same rule in a mode that is not
+  enforced; compare the executed counts.
 - Only YAML rules have modes. A check written in Python is not switched by this
   setting.
 

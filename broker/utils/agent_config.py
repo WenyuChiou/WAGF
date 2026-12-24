@@ -76,6 +76,7 @@ class CoherenceRule:
     # is the honest default — a rule is not world-grounded until it reads the
     # world.
     grounding: str = "self_report"
+    menu_filter: bool = True
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -466,6 +467,7 @@ class AgentTypeConfig:
         from broker.config.decision_wording import memory_line_style
 
         self.get_governance_intervention_framing()
+        self._validate_option_numbering()
         for block in self._config.values():
             if isinstance(block, dict):
                 memory_line_style(block.get("memory"))
@@ -477,11 +479,55 @@ class AgentTypeConfig:
         self._validate_supplied_fractions()
         self._validate_expression_conditions()
         self._validate_rule_modes()
+        self._validate_menu_filters(self._config)
         _gc = self._config.get("global_config")
         if isinstance(_gc, dict) and isinstance(_gc.get("audit"), dict) and "leakage_patterns" in _gc["audit"]:
             self.get_audit_leakage_patterns()
         if strict_keys and unknown:
             raise UnknownConfigKeysError(self._yaml_path, unknown)
+
+    def _validate_option_numbering(self) -> None:
+        """Reject the two mutually exclusive option-ordering modes at load time."""
+        global_config = self._config.get("global_config", {})
+        if not isinstance(global_config, dict):
+            return
+        governance = global_config.get("governance", {})
+        if not isinstance(governance, dict):
+            return
+        stable = governance.get("stable_option_ids", False)
+        if not isinstance(stable, bool):
+            raise ValueError(
+                f"global_config.governance.stable_option_ids must be true or false, got {stable!r}"
+            )
+        if stable and governance.get("shuffle_options"):
+            raise ValueError(
+                "global_config.governance.stable_option_ids cannot be combined "
+                "with global_config.governance.shuffle_options"
+            )
+
+    @staticmethod
+    def _validate_menu_filters(node, kind: Optional[str] = None, name: Any = None) -> None:
+        """Load-time check: ``menu_filter`` is true or false, and only on an identity rule."""
+        if isinstance(node, dict):
+            if "menu_filter" in node:
+                rule_id = node.get("id", name)
+                if kind != "identity_rules":
+                    raise ValueError(
+                        f"menu_filter is set on {rule_id!r} in {kind or 'a block that holds no rules'}. "
+                        "Only an identity_rules entry takes an option off the menu, so the setting "
+                        "would do nothing."
+                    )
+                if not isinstance(node["menu_filter"], bool):
+                    raise ValueError(
+                        f"menu_filter of identity rule {rule_id!r} must be true or false, "
+                        f"got {node['menu_filter']!r}"
+                    )
+            for key, value in node.items():
+                is_rules = isinstance(key, str) and key.endswith("_rules")
+                AgentTypeConfig._validate_menu_filters(value, key if is_rules else kind, key)
+        elif isinstance(node, list):
+            for value in node:
+                AgentTypeConfig._validate_menu_filters(value, kind)
 
     def _unknown_agent_block_keys(self) -> List[str]:
         """Check (a): agent-block top-level keys no accessor reads."""
@@ -2751,6 +2797,7 @@ class AgentTypeConfig:
                 level=("WARNING" if str(rule.get("id")) in unenforced
                        else rule.get("level", "ERROR")),
                 message=rule.get("message", ""),
+                menu_filter=rule.get("menu_filter", True),
                 metadata={"precondition": rule.get("precondition")}
                 | ({"unenforced": True} if str(rule.get("id")) in unenforced else {}),
                 # P1-f: identity rules read a physical precondition the model
