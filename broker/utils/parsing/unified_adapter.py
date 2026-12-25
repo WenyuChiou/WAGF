@@ -22,6 +22,7 @@ from ..retry_prompt import (
     format_plain_intervention_prompt,
 )
 from .base import ModelAdapter
+from .stated_choice import UNOFFERED_CHOICE_PREFIX, read_stated_choice
 
 # Characters searched after a keyword for its value, when the agent's ``parsing``
 # block has no ``proximity_window``. Named so the parameter table can read it.
@@ -161,7 +162,8 @@ class UnifiedAdapter(ModelAdapter):
     def last_parse_warnings(self) -> List[str]:
         """Warnings stashed by the most recent ``return None`` ON THIS THREAD.
 
-        Empty unless ``parsing.strict_layers`` is on — flag-OFF nothing ever
+        Empty unless ``parsing.strict_layers`` or
+        ``governance.stable_option_ids`` is on — with both OFF nothing ever
         writes here, so every consumer's truth test is False and no flag-OFF
         byte changes.
         """
@@ -326,6 +328,12 @@ class UnifiedAdapter(ModelAdapter):
         # the single place this flag is decided. Flag-OFF is byte-identical to
         # HEAD everywhere in this method.
         strict_layers = resolve_strict_layers_flag(self.agent_config)
+        # global_config.governance.stable_option_ids (default OFF): the decision
+        # field alone chooses the option (``read_stated_choice``). Every layer
+        # below that takes a digit or a word from elsewhere is skipped.
+        # Imported here because broker.core imports this module.
+        from broker.core._skill_filtering import format_valid_choice_ids, option_numbering_flags
+        stable_option_ids = option_numbering_flags(self.agent_config)[0]
 
         # 0. Initialize results
         skill_name = None
@@ -388,6 +396,18 @@ class UnifiedAdapter(ModelAdapter):
                 is_enclosed = True
                 break
 
+        stated_choice = None
+        if stable_option_ids:
+            # From the whole response: the patterns above can stop inside a string or
+            # at an inner brace. The other fields are read from the same object.
+            skill_name, stated_choice, answer = read_stated_choice(
+                raw_output,
+                parsing_cfg.get("decision_keywords", ["decision", "choice", "action"]),
+                skill_map,
+                d_end if dynamic_pattern else "<<<DECISION_END>>>",
+            )
+            target_content = answer or target_content
+
         # 2. Preprocess target
         cleaned_target = preprocessor(target_content)
 
@@ -444,7 +464,7 @@ class UnifiedAdapter(ModelAdapter):
 
 
                 # Resolve decision
-                if decision_val is not None:
+                if decision_val is not None and not stable_option_ids:
                     # Case 0: Nested dict (some models output {"action": {"choice": 1}})
 
 
@@ -538,7 +558,7 @@ class UnifiedAdapter(ModelAdapter):
                 # falls through to the keyword / default layers, with one
                 # warning naming the candidate that was suppressed so the
                 # suppression is auditable rather than invisible.
-                if not skill_name:
+                if not skill_name and not stable_option_ids:
                     after_json = cleaned_target[cleaned_target.rfind("}")+1:].strip()
                     # Look for digits at start OR with some context (like "Decision: 4")
                     digit_match = re.search(r'(?:decision|choice|id|:)?\s*(\d)\b', after_json, re.IGNORECASE)
@@ -732,8 +752,11 @@ class UnifiedAdapter(ModelAdapter):
                     f"keyword/default layers."
                 ))
 
+        if stable_option_ids and skill_name and not found_json:
+            parse_layer = f"{parse_layer}+keyword" if is_enclosed else "keyword"
+
         # 4. KEYWORD SEARCH (Fallback if JSON resolution failed)
-        if not skill_name:
+        if not skill_name and not stable_option_ids:
             # Strict_layers is PASSED, not re-read from config here.
             # The parser resolves the flag once per parse call and is the single
             # source of truth for it; a second read is a second chance to
@@ -787,7 +810,7 @@ class UnifiedAdapter(ModelAdapter):
         # An unconditional "this layer is disabled" line on every row that
         # reaches step 5 says nothing about that row -- it restates the config
         # -- and buries the rows where the flag genuinely changed the answer.
-        if not skill_name:
+        if not skill_name and not stable_option_ids:
             digit_match = re.search(r'\b(\d)\b', cleaned_target)
             if digit_match and digit_match.group(1) in skill_map:
                 _cand = digit_match.group(1)
@@ -878,7 +901,14 @@ class UnifiedAdapter(ModelAdapter):
         # This forces the system to retry with clearer instructions instead of guessing.
         strict_mode = parsing_cfg.get("strict_mode", True)
 
-        if not skill_name:
+        if stable_option_ids and not skill_name:
+            problem = ("The response is not one JSON object with a decision." if stated_choice is None else
+                       f"The decision {str(stated_choice)[:80]!r} is not one of the option numbers offered.")
+            parsing_warnings.append(_sanitize_warning(
+                f"{UNOFFERED_CHOICE_PREFIX}{problem} "
+                f"Set the decision to {format_valid_choice_ids(list(skill_map), True)}."
+            ))
+        elif not skill_name:
             bracket_matches = re.findall(r'\[(\d)\]', cleaned_target)
             digit_matches = re.findall(r'(\d)', cleaned_target)
             candidates = bracket_matches if bracket_matches else digit_matches
@@ -919,7 +949,7 @@ class UnifiedAdapter(ModelAdapter):
                 parsing_warnings.append(f"STRICT_MODE: Rejected digit extraction ({candidates[-1]}). Will trigger retry.")
 
         if not skill_name:
-            if strict_mode:
+            if strict_mode or stable_option_ids:
                 # Surface diagnostic context so
                 # new-domain users see WHY the parser failed, not just
                 # the misleading "Empty/Null response" log downstream.
@@ -951,14 +981,14 @@ class UnifiedAdapter(ModelAdapter):
                 )
                 parsing_warnings.append(msg)
                 logger.error(f" [Adapter:Error] {msg}{diag}")
-                if strict_layers:
+                if strict_layers or stable_option_ids:
                     # There is no proposal on this path, so the
                     # STRICT_LAYERS suppression lines that explain WHY the row
                     # failed have nowhere to go and are discarded. Stash them
                     # for the retry loop to fold into the next attempt's
                     # proposal, or for the ABORTED sentinel row to carry.
                     #
-                    # ONLY the STRICT_LAYERS lines, and tagged with the attempt
+                    # ONLY the STRICT_LAYERS / STABLE_OPTION_IDS lines, and tagged with the attempt
                     # they came from. Stashing the whole list would prepend
                     # this attempt's "STRICT_MODE: Failed to parse any valid
                     # decision" diagnostic onto whichever LATER attempt
@@ -969,7 +999,8 @@ class UnifiedAdapter(ModelAdapter):
                     attempt = context.get("retry_attempt", 0)
                     self.last_parse_warnings = [
                         _sanitize_warning(f"attempt {attempt}: {w}")
-                        for w in parsing_warnings if w.startswith("STRICT_LAYERS:")
+                        for w in parsing_warnings
+                        if w.startswith(("STRICT_LAYERS:", UNOFFERED_CHOICE_PREFIX))
                     ]
                 return None # Return None to trigger retry/abort in Broker
             else:

@@ -132,7 +132,8 @@ DEFAULT_RETRIEVAL_TOP_K = 3
 
 DISPLAY_ORDER_SALIENCE = "salience"
 DISPLAY_ORDER_ENGINE = "engine"
-DISPLAY_ORDERS = (DISPLAY_ORDER_SALIENCE, DISPLAY_ORDER_ENGINE)
+DISPLAY_ORDER_CHRONOLOGICAL = "chronological"
+DISPLAY_ORDERS = (DISPLAY_ORDER_SALIENCE, DISPLAY_ORDER_ENGINE, DISPLAY_ORDER_CHRONOLOGICAL)
 
 
 class MemoryProvider(ContextProvider):
@@ -169,7 +170,9 @@ class MemoryProvider(ContextProvider):
 
         ``salience``: the prompt sorts the lines by importance (the long-
         standing order). ``engine``: the prompt prints the lines in the order
-        the memory engine returned them. Any other value raises."""
+        the memory engine returned them. ``chronological`` sorts dated event
+        memories oldest first by their ``year`` (by stored order when none has a
+        year), followed by reflections and undated entries."""
         value = cls._memory_config(agent).get("display_order", DISPLAY_ORDER_SALIENCE)
         if value not in DISPLAY_ORDERS:
             raise ValueError(
@@ -227,6 +230,8 @@ class MemoryProvider(ContextProvider):
             for key in ("window_size", "top_k_significant"):
                 if key in mem_cfg:
                     extra[key] = int(mem_cfg[key])
+        if self.display_order(agent) == DISPLAY_ORDER_CHRONOLOGICAL:
+            extra["include_dates"] = True
 
         return self.engine.retrieve(
             agent,

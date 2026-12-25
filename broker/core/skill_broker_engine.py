@@ -69,7 +69,11 @@ from ._appraisal_freeze import (
 from ._advise import ADVISE_DENY as _ADVISE_DENY_IDS, demote
 from ._advise_pass import AdviseMixin
 from ..governance.rule_modes import assert_told_rules_in_prompt
-from ._skill_filtering import SkillFilterMixin, assert_rendered_prompt_shows_options
+from ._skill_filtering import (
+    SkillFilterMixin,
+    assert_rendered_prompt_shows_options,
+    option_numbering_flags,
+)
 
 
 def _extract_social_context(context: Any) -> Optional[Dict[str, Any]]:
@@ -829,6 +833,7 @@ class SkillBrokerEngine(RetryMixin, AdviseMixin, AuditMixin, SkillFilterMixin):
                 prompt,
                 _personal_for_render_check.get("dynamic_skill_map"),
                 _personal_for_render_check.get("options_text"),
+                stable_option_ids=option_numbering_flags(self.config)[0],
             )
         else:
             # Make a skipped check countable, not just inferable

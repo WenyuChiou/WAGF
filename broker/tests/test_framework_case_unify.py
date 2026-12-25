@@ -20,6 +20,7 @@ from broker.components.cognitive.reflection import (
 from broker.components.context.builder import TieredContextBuilder
 from broker.components.context.providers import MemoryProvider
 from broker.components.memory.engines.humancentric import HumanCentricMemoryEngine
+from broker.components.memory.engines.window import WindowMemoryEngine
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +79,57 @@ def test_engine_order_does_not_change_non_list_memory():
             == builder._format_memory(tiered))
 
 
+def test_chronological_order_preserves_items_and_puts_reflection_last():
+    reflection = _item("My reflection", 0.99, 2, type="reflection", year=2018)
+    memories = [
+        _item("Year 2020: later", 0.9, 1, year=2020),
+        "undated note",
+        _item("Year 2019: older", 0.1, 3, year=2019),
+        _item("Year 2019: same year", 0.3, 0, year=2019),
+        {"content": "another undated note"},
+        reflection,
+    ]
+    original = list(memories)
+    text = _builder()._format_memory_for_context(
+        {"memory_display_order": "chronological"}, memories
+    )
+    assert text.splitlines() == [
+        "- Year 2019: older", "- Year 2019: same year", "- Year 2020: later",
+        "- undated note", "- another undated note", "- My reflection",
+    ]
+    assert memories == original
+
+
+@pytest.mark.parametrize("slot", [None, "separate"])
+def test_chronological_order_with_the_humancentric_engine(slot):
+    engine = HumanCentricMemoryEngine(window_size=5, top_k_significant=0, reflection_slot=slot)
+    for content, extra in (("in 2020", {"year": 2020}), ("no year", {}), ("in 2019", {"year": 2019}),
+                           ("My reflection", {"type": "reflection", "year": 2018})):
+        engine.add_memory("A1", content, {"importance": 0.5, "emotion": "routine", "source": "personal", **extra})
+    ctx = {}
+    agent = _agent(memory_config={"display_order": "chronological"})
+    MemoryProvider(engine).provide("A1", {"A1": agent}, ctx)
+    assert _builder()._format_memory_for_context(ctx, ctx["memory"]).splitlines() == [
+        "- in 2019", "- in 2020", "- no year", "- My reflection"]
+    assert _builder()._format_memory_for_context(  # no year anywhere: the stored order
+        {"memory_display_order": "chronological"}, ENGINE_ORDER
+    ).splitlines() == ["- padded", "-", "- low first", "- My reflection"]
+    # The default order asks the engine for nothing new.
+    MemoryProvider(engine).provide("A1", {"A1": _agent()}, ctx)
+    assert all(("year" in item) is (slot == "separate") for item in ctx["memory"] if item["content"] != "no year")
+
+
+def test_chronological_order_refuses_an_engine_that_returns_plain_text():
+    engine = WindowMemoryEngine(window_size=3)
+    engine.add_memory("A1", "Year 2020: later")
+    ctx = {}
+    agent = _agent(memory_config={"display_order": "chronological"})
+    MemoryProvider(engine).provide("A1", {"A1": agent}, ctx)
+    with pytest.raises(ValueError, match="chronological needs a memory engine"):
+        _builder()._format_memory_for_context(ctx, ctx["memory"])
+    assert _builder()._format_memory_for_context(ctx, []) == "No memories yet."
+
+
 def test_format_prompt_prints_engine_order_end_to_end():
     builder = _builder()
     ctx = {"agent_type": "default", "personal": {"id": "A1", "memory": ENGINE_ORDER},
@@ -106,6 +158,7 @@ class _Spy:
     ({}, "salience"),
     ({"display_order": "salience"}, "salience"),
     ({"display_order": "engine"}, "engine"),
+    ({"display_order": "chronological"}, "chronological"),
 ])
 def test_memory_provider_records_display_order_in_context(cfg, expected):
     ctx = {}

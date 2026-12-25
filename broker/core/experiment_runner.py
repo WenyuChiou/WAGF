@@ -505,8 +505,12 @@ class ExperimentRunner:
                 self._llm_resolved_params = resolved_cache
             resolved_cache[agent_type] = resolved_params
 
+            from ._skill_filtering import option_numbering_flags
+            from broker.utils.llm_utils import MOCK_OPTION_LINES, is_mock_model
+            option_lines = (is_mock_model(model_name)
+                            and option_numbering_flags(getattr(self.broker, "config", None))[0])
             raw_invoke = create_llm_invoke(
-                model_name,
+                MOCK_OPTION_LINES if option_lines else model_name,
                 verbose=self.config.verbose,
                 overrides=overrides
             )

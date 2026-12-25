@@ -360,6 +360,10 @@ class GovernanceRule(BaseModel):
     blocked_skills: List[str] = []
     level: Literal["ERROR", "WARNING"] = "ERROR"
     message: Optional[str] = None
+    menu_filter: bool = Field(
+        default=True, strict=True,
+        description="Whether an identity rule also filters the menu before a proposal.",
+    )
     # Add framework field for multi-framework support
     framework: Optional[FrameworkStr] = None
 

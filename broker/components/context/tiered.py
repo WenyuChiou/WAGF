@@ -14,6 +14,8 @@ from .providers import (
     EnvironmentProvider,
     EnvironmentObservationProvider,
     MemoryProvider,
+    DISPLAY_ORDER_CHRONOLOGICAL,
+    DISPLAY_ORDER_ENGINE,
     SocialProvider,
     InstitutionalProvider,
     DynamicStateProvider,
@@ -151,7 +153,7 @@ class BaseAgentContextBuilder(ContextBuilder):
 
         Same per-item format as ``_format_memory`` (stripped content after
         "- "; "-" for an empty one; "- {item}" for a non-dict), with no sort.
-        Used when the agent type sets ``memory.display_order: engine``."""
+        Used for engine order and to render already sorted chronological lists."""
         if not memory_val:
             return "No memories yet."
         lines = []
@@ -164,14 +166,31 @@ class BaseAgentContextBuilder(ContextBuilder):
         return "\n".join(lines)
 
     def _format_memory_for_context(self, context: Dict[str, Any], memory_val) -> str:
-        """``_format_memory``, or engine order when the context says so.
+        """Format memory in the configured display order.
 
         ``context["memory_display_order"]`` is set by ``MemoryProvider`` from
         ``memory.display_order``; absent or ``salience`` keeps the sort. When
         ``MemoryProvider`` set ``context["memory_year_labels"]`` (from
         ``memory.year_labels``), the "Year N:" labels are then shown against
         ``context["memory_current_year"]``."""
-        if context.get("memory_display_order") == "engine" and isinstance(memory_val, list):
+        display_order = context.get("memory_display_order")
+        if memory_val and display_order == DISPLAY_ORDER_CHRONOLOGICAL:
+            if not (isinstance(memory_val, list) and any(isinstance(m, dict) for m in memory_val)):
+                raise ValueError(
+                    "memory.display_order: chronological needs a memory engine that returns each "
+                    "entry with its year, such as humancentric; this engine returned "
+                    f"{type(memory_val).__name__} without them."
+                )
+
+            # A reflection's year is when it was written, not when something happened.
+            events = [m for m in memory_val if isinstance(m, dict) and m.get("type") != "reflection"]
+            # Years and the engine's stored order ("timestamp") are never compared.
+            key = "year" if any(m.get("year") is not None for m in events) else "timestamp"
+            dated = sorted((m for m in events if m.get(key) is not None), key=lambda m: m[key])
+            shown = {id(m) for m in dated}
+            text = self._format_memory_engine_order(
+                dated + [m for m in memory_val if id(m) not in shown])
+        elif isinstance(memory_val, list) and display_order == DISPLAY_ORDER_ENGINE:
             text = self._format_memory_engine_order(memory_val)
         else:
             text = self._format_memory(memory_val)
@@ -618,8 +637,21 @@ class TieredContextBuilder(BaseAgentContextBuilder):
         if not options_text and agent:
             available_skills = list(agent.get_available_skills())
 
+            from broker.core._skill_filtering import (
+                format_valid_choice_ids,
+                option_ids_for_skills,
+                option_numbering_flags,
+            )
+            numbering_config = load_agent_config(getattr(self, "yaml_path", None))
+            stable_ids, _config_shuffle = option_numbering_flags(numbering_config)
+
             # Anti-positional-bias: shuffle skill ordering
             shuffle_enabled = context.get("_shuffle_skills", False)
+            if stable_ids and shuffle_enabled:
+                raise ValueError(
+                    "stable_option_ids cannot be combined with TieredContextBuilder "
+                    "skill shuffling"
+                )
             if shuffle_enabled and available_skills:
                 import random as _rng
                 shuffle_seed = context.get("_shuffle_seed")
@@ -631,12 +663,19 @@ class TieredContextBuilder(BaseAgentContextBuilder):
             formatted_options = []
             dynamic_skill_map = {}
 
-            for i, skill_item in enumerate(available_skills, 1):
-                skill_id = skill_item.split(": ", 1)[0] if ": " in skill_item else skill_item
+            skill_ids = [
+                item.split(": ", 1)[0] if ": " in item else item
+                for item in available_skills
+            ]
+            option_ids, stable_ids = option_ids_for_skills(
+                numbering_config, agent_type, skill_ids,
+            )
+
+            for option_id, skill_item, skill_id in zip(option_ids, available_skills, skill_ids):
                 skill_def = self.skill_registry.get(skill_id) if self.skill_registry else None
                 desc = skill_def.description if skill_def else skill_item
-                formatted_options.append(f"{i}. {desc}")
-                dynamic_skill_map[str(i)] = skill_id
+                formatted_options.append(f"{option_id}. {desc}")
+                dynamic_skill_map[option_id] = skill_id
 
             options_text = "\n".join(formatted_options)
 
@@ -655,11 +694,7 @@ class TieredContextBuilder(BaseAgentContextBuilder):
             # a stale or missing value too.
             personal["options_text"] = options_text
 
-            indices = [str(i + 1) for i in range(len(available_skills))]
-            if len(indices) > 1:
-                valid_choices_text = ", ".join(indices[:-1]) + ", or " + indices[-1]
-            elif indices:
-                valid_choices_text = indices[0]
+            valid_choices_text = format_valid_choice_ids(option_ids, stable_ids)
 
         template_vars["options_text"] = options_text
         template_vars["valid_choices_text"] = valid_choices_text
@@ -718,6 +753,7 @@ class TieredContextBuilder(BaseAgentContextBuilder):
             ]
             from broker.core._skill_filtering import (
                 check_options_text_parity,
+                option_numbering_flags,
                 resolve_decision_field_is_numeric_choice,
                 resolve_registry_ids,
                 resolve_template_path,
@@ -742,6 +778,7 @@ class TieredContextBuilder(BaseAgentContextBuilder):
                 template=template,
                 template_path=template_path,
                 decision_field_is_numeric_choice=decision_is_numeric,
+                stable_option_ids=option_numbering_flags(pcfg)[0],
             )
 
         template_vars["told_rules"] = render_told_rules(

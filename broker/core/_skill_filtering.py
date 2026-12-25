@@ -10,6 +10,74 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..utils.logging import logger
 
+def option_numbering_flags(config: Any) -> Tuple[bool, bool]:
+    """Return ``(stable_ids, shuffle)`` from the global governance block.
+
+    Both settings are opt-in.  Keeping this lookup in one place ensures the
+    primary menu builder and TieredContextBuilder's fallback use identical
+    numbering semantics.
+    """
+    cfg = getattr(config, "_config", config)
+    if not isinstance(cfg, dict):
+        return False, False
+    global_config = cfg.get("global_config", {})
+    if not isinstance(global_config, dict):
+        return False, False
+    governance = global_config.get("governance", {})
+    if not isinstance(governance, dict):
+        return False, False
+    return bool(governance.get("stable_option_ids", False)), bool(
+        governance.get("shuffle_options", False)
+    )
+
+
+def option_ids_for_skills(
+    config: Any, agent_type: Optional[str], skills: List[str],
+) -> Tuple[List[str], bool]:
+    """Return the numeric IDs to show for ``skills`` and whether they are stable.
+
+    Stable IDs are the one-based positions in the agent type's complete
+    registry action list.  A filtered list can therefore be sparse (for
+    example, IDs 2 and 3 when action 1 is unavailable).
+    """
+    stable_ids, shuffle = option_numbering_flags(config)
+    if not stable_ids:
+        return [str(i) for i in range(1, len(skills) + 1)], False
+    if shuffle:
+        raise ValueError(
+            "global_config.governance.stable_option_ids cannot be combined "
+            "with global_config.governance.shuffle_options"
+        )
+    if not agent_type:
+        raise RuntimeError(
+            "stable_option_ids requires an agent_type so registry positions can be resolved"
+        )
+    registry_ids = resolve_registry_ids(config, agent_type)
+    positions = {skill_id: str(i) for i, skill_id in enumerate(registry_ids, 1)}
+    missing = [skill_id for skill_id in skills if skill_id not in positions]
+    if missing:
+        raise RuntimeError(
+            f"stable_option_ids cannot number agent_type={agent_type!r}: offered "
+            f"skills {missing!r} are absent from its registry actions {registry_ids!r}"
+        )
+    return [positions[skill_id] for skill_id in skills], True
+
+
+def format_valid_choice_ids(option_ids: List[str], stable_ids: bool) -> str:
+    """Format the offered IDs while preserving the legacy default byte-for-byte."""
+    if not option_ids:
+        return ""
+    if not stable_ids:
+        if len(option_ids) > 1:
+            return ", ".join(option_ids[:-1]) + ", or " + option_ids[-1]
+        return option_ids[0]
+    if len(option_ids) == 1:
+        return option_ids[0]
+    if len(option_ids) == 2:
+        return " or ".join(option_ids)
+    return ", ".join(option_ids[:-1]) + ", or " + option_ids[-1]
+
+
 # Options-text parity guard:
 # a placeholder LLM answer's numeric digit is decoded against
 # ``dynamic_skill_map`` — if that map's install order ever diverges from
@@ -26,6 +94,7 @@ def check_options_text_parity(
     template: Optional[str],
     template_path: str,
     decision_field_is_numeric_choice: bool,
+    stable_option_ids: bool = False,
 ) -> None:
     """The one real choke point for the options-text parity check.
 
@@ -74,6 +143,15 @@ def check_options_text_parity(
     list into ``system_prompt`` (or any other filled placeholder) instead
     would not be caught here.
     """
+    if stable_option_ids:
+        # An in-order but sparse map still needs its live numbered menu.
+        if template and ("{options_text}" in template or "{skills_text}" in template):
+            return
+        raise RuntimeError(
+            f"Options-text parity violation for agent_type={agent_type!r}: "
+            f"stable_option_ids requires a live numbered options list in "
+            f"prompt template {template_path!r}; render {{options_text}}."
+        )
     if not registry_ids:
         # A single-skill map has no ordering that could mis-decode,
         # registry or not — safe regardless of what follows.
@@ -382,6 +460,8 @@ def assert_rendered_prompt_shows_options(
     rendered_prompt: str,
     dynamic_skill_map: Optional[Dict[str, str]],
     options_text: Optional[str],
+    *,
+    stable_option_ids: bool = False,
 ) -> None:
     """Close the residual gap every earlier check in this module leaves
     open (silent-failure review NEW-3, round 4): ``check_options_text_parity``
@@ -460,7 +540,7 @@ def assert_rendered_prompt_shows_options(
     (``broker/experiments/replay.py``), so a replayed decision never
     needs this check to tolerate stale wording in the first place.
     """
-    if not dynamic_skill_map or len(dynamic_skill_map) <= 1:
+    if not dynamic_skill_map or (len(dynamic_skill_map) <= 1 and not stable_option_ids):
         return
     installed_order = [
         dynamic_skill_map[k]
@@ -468,6 +548,16 @@ def assert_rendered_prompt_shows_options(
     ]
 
     option_lines = [line for line in (options_text or "").split(chr(10)) if line.strip()]
+    if stable_option_ids:
+        rendered_lines = {line.strip() for line in rendered_prompt.splitlines()}
+        missing = [line for line in option_lines if line.strip() not in rendered_lines]
+        if option_lines and not missing:
+            return
+        raise RuntimeError(
+            f"Options-text parity violation for agent_type={agent_type!r}: "
+            f"the rendered prompt must show the numbered stable options "
+            f"{list(dynamic_skill_map)}; missing lines: {missing or option_lines!r}."
+        )
     if option_lines and all(line in rendered_prompt for line in option_lines):
         return
 
@@ -511,6 +601,8 @@ class SkillFilterMixin:
         base_type = self.config.get_base_type(agent_type) if hasattr(self.config, "get_base_type") else agent_type
         blocked = set()
         for rule in self.config.get_identity_rules(base_type):
+            if rule.menu_filter is False:
+                continue
             if rule.metadata.get("unenforced"):
                 continue  # rule_modes off / told: the action stays on the menu
             pre = rule.metadata.get("precondition")
@@ -545,17 +637,7 @@ class SkillFilterMixin:
             return
         # Optionally shuffle option order to mitigate positional bias
         # (controlled by global_config.governance.shuffle_options in YAML)
-        shuffle = False
-        if self.config:
-            try:
-                # AgentConfig wraps _config dict; also accept plain dict
-                cfg = getattr(self.config, "_config", self.config)
-                if isinstance(cfg, dict):
-                    shuffle = cfg.get("global_config", {}).get(
-                        "governance", {}
-                    ).get("shuffle_options", False)
-            except (TypeError, AttributeError):
-                pass
+        _stable_ids, shuffle = option_numbering_flags(self.config)
         if shuffle:
             import random as _rng_mod
             skills = list(skills)  # Don't mutate the original
@@ -581,21 +663,19 @@ class SkillFilterMixin:
         state = context.get("state") or {}
         overrides = state.get("option_text_overrides") if isinstance(state, dict) else None
 
+        option_ids, stable_ids = option_ids_for_skills(self.config, agent_type, skills)
         options = []
         dynamic_skill_map = {}
-        for i, skill_id in enumerate(skills, 1):
+        for option_id, skill_id in zip(option_ids, skills):
             if isinstance(overrides, dict) and skill_id in overrides:
                 desc = overrides[skill_id]
             else:
                 skill_def = self.skill_registry.get(skill_id) if self.skill_registry else None
                 desc = skill_def.description if skill_def else skill_id
-            options.append(f"{i}. {desc}")
-            dynamic_skill_map[str(i)] = skill_id
+            options.append(f"{option_id}. {desc}")
+            dynamic_skill_map[option_id] = skill_id
         personal = context.setdefault("personal", {})
-        if len(skills) > 1:
-            valid_choices = ", ".join([str(i) for i in range(1, len(skills))]) + f", or {len(skills)}"
-        else:
-            valid_choices = "1"
+        valid_choices = format_valid_choice_ids(option_ids, stable_ids)
         personal["options_text"] = "\n".join(options)
         personal["valid_choices_text"] = valid_choices
         personal["dynamic_skill_map"] = dynamic_skill_map
@@ -700,4 +780,5 @@ class SkillFilterMixin:
             template=template,
             template_path=template_path,
             decision_field_is_numeric_choice=decision_is_numeric,
+            stable_option_ids=option_numbering_flags(self.config)[0],
         )

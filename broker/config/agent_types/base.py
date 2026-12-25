@@ -137,6 +137,7 @@ class ValidationRuleRef:
     blocked_skills: List[str] = field(default_factory=list)
     level: Literal["ERROR", "WARNING"] = "ERROR"
     message: str = ""
+    menu_filter: bool = True
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ValidationRuleRef":
@@ -158,6 +159,7 @@ class ValidationRuleRef:
             blocked_skills=data.get("blocked_skills", []),
             level=level,
             message=data.get("message", ""),
+            menu_filter=data.get("menu_filter", True),
         )
 
 

@@ -210,6 +210,7 @@ KNOWN_GOVERNANCE_KEYS: Set[str] = {
     "domain",                    # ValidatorRegistry / DomainPack resolution
     "dispatch_domain_physical",  # opt-in engine PHYSICAL dispatch (d1cf7c3)
     "shuffle_options",           # broker/core/_skill_filtering.py positional-bias mitigation
+    "stable_option_ids",         # broker/core/_skill_filtering.py registry-position option IDs
     "retrieval",                 # agent_config.get_retrieval_config
     "drift",                     # agent_config.get_drift_config
     "population",                # agent_config.get_population_governance_config
