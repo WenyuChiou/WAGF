@@ -195,7 +195,8 @@ def median_spell(agents: Dict[str, History], pattern: Dict[str, Any]) -> Any:
     """Median rows a value lasts once it starts, or ``">N"`` when it lasts longer than seen.
 
     Only starts that the run shows count. A spell still going at the agent's last step is
-    known to last at least that long, no more (Kaplan-Meier).
+    known to last at least that long, no more (Kaplan-Meier): it may end right there, so it
+    says nothing about ending at that very length.
     """
     test = _is(pattern, agents)
     spells: List[Tuple[int, bool]] = []
@@ -212,13 +213,15 @@ def median_spell(agents: Dict[str, History], pattern: Dict[str, Any]) -> Any:
             spells.append((len(states) - start, False))
     if not spells:
         return None
-    lasting, longest = Fraction(1), max(length for length, _ in spells)
-    for length in range(1, longest + 1):
+    lasting, length = Fraction(1), 0
+    while at_risk := sum(size > length + 1 or (ended and size == length + 1)
+                         for size, ended in spells):
+        length += 1
         lasting *= 1 - Fraction(sum(ended and size == length for size, ended in spells),
-                                sum(size >= length for size, _ in spells))
+                                at_risk)
         if 2 * lasting <= 1:
             return length
-    return f">{longest}"
+    return f">{length}"
 
 
 def change_after(agents: Dict[str, History], pattern: Dict[str, Any]) -> Optional[float]:

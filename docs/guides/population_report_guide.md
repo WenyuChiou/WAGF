@@ -90,7 +90,7 @@ patterns:
 | `measure` | What it computes |
 |---|---|
 | `ever_share` | Share of the agents with the value in at least one step |
-| `median_spell` | Median number of steps the value lasts once it starts. Only starts seen in the run count. `>9` means that more than half lasted longer than the run could show |
+| `median_spell` | Median number of steps the value lasts once it starts. Only starts seen in the run count. `>9` means more than 9 steps; the run is too short to say how many more |
 | `change_after` | Mean change of a rating from the step of the agent's first event to its next step |
 | `correlation` | Correlation of a rating with having the value or not, over all rows |
 

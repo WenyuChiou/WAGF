@@ -127,7 +127,9 @@ def spell(*paths):
 
 def test_median_spell():
     assert spell("0110", "0111", "0100") == 2
-    assert spell("0111", "0011") == ">3"      # still going at the end
+    assert spell("0111", "0011") == ">2"      # still going: at least 3 and 2 rows
+    assert spell("0100", "0100", "0010", "0001", "0001") == 1
+    assert spell("0110", "0011", "0011", "0011") == 2   # three that may end at 2 are not survivors
     assert spell("1110", "1000") is None      # the start is not in the run
     assert spell("0101", "0100") == 1         # two spells of one agent
     # Twelve spells of 1 to 12 rows and twelve of 15: exactly half are over after 12.
@@ -137,10 +139,10 @@ def test_median_spell():
 def test_a_spell_longer_than_the_run_is_above_only_when_the_run_is_long_enough(run):
     text = ("patterns: [{{name: n, source: s, measure: median_spell, column: executed_skill,"
             " value: b, range: [1, {}]}}]")
-    for high, position in ((3, "above"), (4, "unknown")):
+    for high, position in ((2, "above"), (3, "unknown")):
         _, lines, _ = run(table({"A": "abbb", "B": "abbb"}), patterns=text.format(high))
         line = pick(lines, "pattern:median_spell")
-        assert (line["value"], line["position"]) == (">3", position)
+        assert (line["value"], line["position"]) == (">2", position)
 
 
 @pytest.mark.parametrize("pattern, message", [
